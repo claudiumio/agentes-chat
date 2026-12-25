@@ -56,6 +56,11 @@ public static class W {
   public static int State() { int s; SHQueryUserNotificationState(out s); return s; }
   public static uint LockMs() { uint v; SystemParametersInfoW(0x2000, 0, out v, 0); return v; }
   public static int Quiet(byte profile) { ulong name = 0xD83063EA3BF1C75; return NtUpdateWnfStateData(ref name, new byte[] { profile, 0, 0, 0 }, 4, IntPtr.Zero, IntPtr.Zero, 0, 0); }
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowExW(IntPtr p, IntPtr after, string cls, string title);
+  public static string About(IntPtr h) {
+    var t = new StringBuilder(200); GetWindowTextW(h, t, 200); R r; GetWindowRect(h, out r); int cloaked = 0; DwmGetWindowAttribute(h, 14, out cloaked, 4);
+    return "'" + t + "' " + r.l + "," + r.t + " " + (r.r - r.l) + "x" + (r.b - r.t) + " visible " + IsWindowVisible(h) + " cloaked " + cloaked;
+  }
   public static string Text(IntPtr h) {
     string found = null;
     EnumChildWindows(h, (c, l) => {
@@ -173,6 +178,13 @@ switch ($Do) {
           'click' { [W]::Click([int]$said[1], [int]$said[2]) }
           'shot' { Shot $said[1]; 'ok' }
           'toasts' { Toasts }
+          'tops' {
+            $f = [uint32]0
+            $all = @([Windows.Automation.AutomationElement]::RootElement.FindAll([Windows.Automation.TreeScope]::Children, [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { "$($_.Current.Name) [$($_.Current.ClassName)] $(Name $_.Current.ProcessId) $($_.Current.BoundingRectangle)" })
+            $core = @(); $h = [IntPtr]::Zero
+            while (($h = [W]::FindWindowExW([IntPtr]::Zero, $h, 'Windows.UI.Core.CoreWindow', $null)) -ne [IntPtr]::Zero) { [void][W]::GetWindowThreadProcessId($h, [ref]$f); $core += "$h $(Name $f) $([W]::About($h))" }
+            "$($all -join '; ') || core: $($core -join '; ')"
+          }
           'history' { Kept $said[1] }
           'mode' { "state $([W]::State()), mode $(Mode), lock $([W]::LockMs()) ms" }
           'lock' { "$([W]::SetSystemParameter(0x2001, 0, [IntPtr]200000, 2)) $([W]::LockMs()) ms" }

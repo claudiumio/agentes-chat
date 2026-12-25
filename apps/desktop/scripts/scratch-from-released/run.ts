@@ -29,7 +29,7 @@ const OLD = RENUMBERED ? "0.9.25" : OLD_FILE;
 /** How the test names the new build's page: its number, with the new build's own program installed (`newProgram`). */
 const RUNS = `${NEW} new`;
 /** The cases that look at notifications too. */
-const NOTICES = ["person", "earlier", "said-no"].includes(CASE);
+const NOTICES = ["person", "earlier", "said-no", "toasts"].includes(CASE);
 
 const ID = "chat.agentes.desktop";
 const NAME = "app.agentes.chat";
@@ -693,6 +693,8 @@ async function noticesOn() {
   log(`Windows' word on notifications: ${await nc("mode")}; the foreground lock as a person's has it: ${await nc("lock")}`);
   if (/state 6/.test(await nc("mode"))) {
     // Windows holds notifications back in a new user's first hour.
+    // Neither Windows nor its host sets the clock right again meanwhile.
+    log(await ps("Get-Service w32time, vmictimesync -ErrorAction SilentlyContinue | ForEach-Object { Set-Service $_.Name -StartupType Disabled; Stop-Service $_.Name -Force; \"$($_.Name) $((Get-Service $_.Name).Status)\" }"));
     log(`the clock 2 hours on: ${await nc("clock", 2)}`);
     clockAhead = true;
     await sleep(90_000);
@@ -962,6 +964,7 @@ async function again() {
   log("── the app is opened again ──");
   if (mains().length) await logout();
   const older = new Set(procs.flatMap((p) => [...p.mains, ...p.runners]));
+  beats.length = 0;
   const from = Date.now();
   openByHand();
   const b = await until("the page", 90_000, () => beatOf(RUNS, from));
@@ -1067,6 +1070,24 @@ async function atNight(login: boolean) {
 const cases: Record<string, () => Promise<void>> = {
   person: byPerson,
   earlier: byPerson,
+  // Windows: how a notification can be seen on this machine.
+  async toasts() {
+    openByHand();
+    await until("the first opening", 90_000, () => beats.length > 0);
+    await sleep(10_000);
+    for (const i of [1, 2]) {
+      await away("behind");
+      const n = notice();
+      for (let k = 0; k < 8; k++) {
+        await sleep(400);
+        await nc("shot", join(seen, `toast-${i}-${k}.png`));
+        log(`${Date.now() - n.at} ms: ${await nc("tops")}`);
+      }
+      log(`${await nc("history", ID)}; ${await nc("mode")}`);
+      await sleep(5000);
+    }
+    process.exit(0);
+  },
   // macOS: a person who said no to notifications before the update.
   "said-no": byPerson,
   // In the night's window, started at login and never opened: the released version updates by itself.
