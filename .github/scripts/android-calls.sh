@@ -145,7 +145,7 @@ row 'and still in the call 70 s later: beats' "$(beats_in 70)" -ge 5
 # The app swiped away.
 join ada_rings
 pid=$(adb shell pidof "$pkg")
-task() { adb shell dumpsys activity recents | grep "A=.*:$pkg" | grep -oE '#[0-9]+ ' | tr -d '# ' | grep -v '^0$' | sort -u | head -1; }
+task() { adb shell dumpsys activity activities | grep -E "Task(Record)?\{.*A=.*:$pkg" | grep -oE '#[0-9]+ ' | tr -d '# ' | grep -v '^0$' | sort -u | head -1; }
 key 187
 # The first touch may only put a tip of the system's away.
 for _ in 1 2 3; do
@@ -170,6 +170,7 @@ fi
 shot swiped
 key 3
 row 'swiped away: its task gone' "$(task | wc -l | tr -d ' ')" -eq 0
+[ -z "$(task)" ] || adb shell dumpsys activity activities | grep "A=.*:$pkg" >> "$said"
 row 'swiped away, 60 s: beats' "$(beats_in 60)" -ge 5
 row 'swiped away: the same process' "$(adb shell pidof "$pkg")" = "$pid"
 shade
