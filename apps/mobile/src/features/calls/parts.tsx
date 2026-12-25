@@ -39,7 +39,7 @@ import { chipText, faceGaze, gazeOf, nameMarks, rippleModeOf, type Tile, tileRin
 import type { VideoName } from "./room-sfu";
 import { type FaceState, videoOf, watchVideo } from "./session";
 
-/** A round call control: 56 across, its words under it; on while `on` (it keeps its plate), red for leaving. */
+/** A round call control: 56 across, its words under it. */
 export const CONTROL = 56;
 /** Narrower than this (the strip), a tile says why an AI can't answer with its icon alone: the words are a press away. */
 const WORDS_FROM = 120;
@@ -101,9 +101,16 @@ function RingOut({ delay, size, agent }: { delay: number; size: number; agent: b
   );
 }
 
+/**
+ * A call control. One that turns something on and off keeps one label, the thing's name ("Microphone"), and says which
+ * it is in `checked`: a screen reader hears a switch. Its circle is filled while `on`, what the person should notice:
+ * the loudspeaker on, the microphone off. Red (`danger`) for leaving.
+ */
 export function RoundControl({
   icon,
   label,
+  hint,
+  checked,
   on = false,
   danger = false,
   disabled = false,
@@ -111,6 +118,9 @@ export function RoundControl({
 }: {
   icon: IconName;
   label: string;
+  /** Read after its label by a screen reader, where the label alone doesn't say what a press does. */
+  hint?: string;
+  checked?: boolean;
   on?: boolean;
   danger?: boolean;
   disabled?: boolean;
@@ -124,9 +134,10 @@ export function RoundControl({
       <PressScale
         onPress={onPress}
         disabled={disabled}
-        accessibilityRole="button"
+        accessibilityRole={checked === undefined ? "button" : "switch"}
         accessibilityLabel={label}
-        accessibilityState={{ selected: on, disabled }}
+        accessibilityHint={hint}
+        accessibilityState={{ ...(checked === undefined ? { selected: on } : { checked }), disabled }}
         style={[styles.circle, { backgroundColor: fill, opacity: disabled ? 0.5 : 1 }]}
         contentStyle={styles.center}
       >
