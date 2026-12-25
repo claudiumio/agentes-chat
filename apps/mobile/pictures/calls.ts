@@ -191,8 +191,11 @@ export async function callAnswer(input: string, init: RequestInit = {}, place = 
   const req = step === "media/steps" ? (JSON.parse(String(init.body)) as MediaRequest) : null;
   if (req?.op === "open" || step === "token") live.joinedAt = Date.now();
   console.log(`[call] ${req?.op ?? step} ${Date.now() - live.joinedAt} ${place}`);
-  // Another workspace has no such call.
-  if (ORGS[callId.split(".")[0] ?? ""] !== org) return refuse(404, "call.not_found");
+  // Another workspace has no such call: asked there, the log says so too.
+  if (ORGS[callId.split(".")[0] ?? ""] !== org) {
+    console.log(`[call] astray ${step}`);
+    return refuse(404, "call.not_found");
+  }
   if (live.over === "lost") throw new TypeError("Network request failed");
   if (step === "get") return json(viewOf(callId));
   if (live.over) return refuse(409, "call.ended");

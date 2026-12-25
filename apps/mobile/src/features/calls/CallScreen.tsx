@@ -59,8 +59,9 @@ import { pickOne, showActionSheet } from "../shared/PickerSheet";
 import { usePersonPhoto } from "../shared/photo";
 import { usePickerShown } from "../shared/sheet-up";
 import { CallAiCard, useCallAiBefore } from "./CallAi";
+import { CallElsewhere } from "./CallElsewhere";
 import { CallWorkView, useStageWork } from "./CallWork";
-import { useCallPlace, useCallRing, useJoinCall, useStartCall } from "./entry";
+import { useCallElsewhere, useCallPlace, useCallRing, useJoinCall, useStartCall } from "./entry";
 import {
   callClock,
   callDropOf,
@@ -87,6 +88,7 @@ import { endRing, holdCallScreen, holdRing, isRinging, type RingHeard, takeRingA
 import { ScreenAgain, SharedScreen } from "./SharedScreen";
 import {
   type CallSession,
+  callNow,
   flipCamera,
   forgetCall,
   leaveCall,
@@ -125,7 +127,8 @@ export function CallScreen({ callId, answer = false }: { callId: string; answer?
   const orgId = useOrgId();
   // Another workspace's ring: this one has no such call to ask about.
   const there = (useRing(callId)?.orgId ?? orgId) !== orgId;
-  const call = useCall(there ? null : callId);
+  const elsewhere = useCallElsewhere(mine);
+  const call = useCall(there || elsewhere ? null : callId);
   const { ring, rings, called } = useCallRing(callId, call);
   /** It rang here last: once that stops it goes, never turning into "Join". */
   const rang = useRef(false);
@@ -140,9 +143,15 @@ export function CallScreen({ callId, answer = false }: { callId: string; answer?
   // A menu or a list over the call: the stage's faces and skies hold still under it, so the sheet slides in smoothly.
   const sheetUp = usePickerShown();
   useEffect(() => () => forgetCall(), []);
+  // Opened: they are here ("Still here?" may have been what they tapped).
+  useEffect(() => {
+    const now = callNow();
+    if (now?.callId === callId && now.status !== "ended") markActive();
+  }, [callId]);
   if (mine && mine.status !== "ended") {
     rang.current = false;
     answers.current = false;
+    if (elsewhere) return <CallElsewhere session={mine} />;
     return (
       <LivePause paused={sheetUp}>
         {/* The right hand's screen in here is the place its work in this conversation is on. */}

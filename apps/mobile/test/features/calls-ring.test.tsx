@@ -11,7 +11,7 @@ import { type SoundName, setSoundPlayer } from "@agenteschat/client/lib/sounds";
 import { act } from "react";
 import type { CallsApi } from "../../src/features/calls/routes";
 import type { CallView } from "../../src/features/calls/types";
-import { moveTo, pass, push, sockets, toMe } from "../chat";
+import { moveTo, pass, push, sockets } from "../chat";
 import { tell } from "../native";
 import { ADA_ID, controls, ORG_ID, phone, press, pressable, Stacked, seedState, show, words } from "../render";
 
@@ -28,6 +28,8 @@ mock.module("../../src/features/calls/room-sfu", () => ({
 mock.module("../../src/features/calls/call-service", () => ({
   startCallService: () => undefined,
   stopCallService: () => undefined,
+  onCallHangUp: () => undefined,
+  onCallMute: () => undefined,
 }));
 /** What the app told the system's own ring (Android), and how that one tells the app a ring ended. */
 let told: string[] = [];
@@ -56,13 +58,14 @@ mock.module("../../src/agent/AgentAvatar", () => ({
 const { CallScreen } = await import("../../src/features/calls/CallScreen");
 const { useCallRings } = await import("../../src/features/calls/entry");
 const { forgetRings, isRinging, pushRings } = await import("../../src/features/calls/rings");
-const { callNow, forgetCall, leaveCall } = await import("../../src/features/calls/session");
+const { callNow, forgetCall, leaveCall, noteOngoing } = await import("../../src/features/calls/session");
 const { markShown } = await import("../../src/features/launch/launched");
 const { useHoldScreen } = await import("../../src/features/shared/hold-screen");
 const { PushProvider } = await import("../../src/providers/push");
 const { RealtimeProvider } = await import("../../src/providers/realtime");
-const { orgValueName, placeKey } = await import("../../src/lib/server");
-const { writeValue } = await import("../../src/lib/storage");
+const { markSignedIn, orgValueName, placeKey, setServer } = await import("../../src/lib/server");
+const { readValueSync, writeValue } = await import("../../src/lib/storage");
+const { useOrg } = await import("../../src/providers/org");
 const { router } = await import("../../src/ui/navigation");
 const { useLocalSearchParams } = await import("expo-router");
 
@@ -85,6 +88,13 @@ const ring = (more: Partial<CallRing> = {}): CallRing => ({
   endsAt: new Date(Date.now() + 45_000).toISOString(),
   ...more,
 });
+/** The server tells each live connection of mine, a call's own among them. */
+async function toMe(event: unknown) {
+  await act(async () => {
+    for (const socket of sockets) if (!socket.closed) socket.push({ type: "event", scope: "user", event });
+  });
+  await pass();
+}
 const says = (r: CallRing) => toMe({ type: "call.ring", ...r } as never);
 const saysOver = (r: CallRing, reason: CallRingOverReason) =>
   toMe({ type: "call.ring_over", ringId: r.ringId, callId: r.callId, orgId: r.orgId, reason } as never);
@@ -101,6 +111,8 @@ const oldOver = () => toMe({ type: "call.ring_ended", callId: CALL, channelId: "
 
 /** What the server was asked, and what it says rings me now. */
 let asked: unknown[][] = [];
+/** The workspaces a call was read from. */
+let read: string[] = [];
 let now: CallsRinging | null = null;
 let myState: "ringing" | "in" | "left" = "ringing";
 let token: () => Promise<unknown> = async () => ({ kind: "sfu", iceServers: [], expiresAt: "2030-01-01T00:00:00Z" });
@@ -122,8 +134,11 @@ function CallRoute() {
   const { callId, answer } = useLocalSearchParams<{ callId: string; answer?: string }>();
   return <CallScreen callId={callId ?? ""} answer={answer === "1"} />;
 }
+/** Another workspace picked in the app's list of them. */
+let goToOrg: (orgId: string) => void = () => undefined;
 function Home() {
   useCallRings();
+  goToOrg = useOrg().setOrgId;
   return <p>Home</p>;
 }
 /** A form not saved: what would take it away asks first, and goes on once it is let go. */
@@ -148,6 +163,7 @@ beforeEach(() => {
       return now;
     },
     get: async (org: string) => {
+      read.push(org);
       if (org !== ORG_ID) return { ...view(), channelId: "dm-north" };
       return view();
     },
@@ -158,6 +174,7 @@ beforeEach(() => {
     decline: async (org: string, call: string) => void asked.push(["decline", org, call]),
     leave: async () => undefined,
     marks: async () => undefined,
+    activity: async () => undefined,
     live: async () => [],
     available: async () => ({ available: true }),
   };
@@ -646,4 +663,82 @@ test("a ring whose end came as a push, or that was answered over the lock screen
   expect(words()).toBe("Home");
   await says(r);
   expect(opened()).toHaveLength(1);
+});
+
+/** In the call in Northwind, answered there, and back on Acme's home. */
+async function awayFromCall() {
+  await open();
+  await says(ring());
+  await press("Answer");
+  await pass();
+  await act(async () => {
+    router.dismissTo("/");
+    goToOrg(ORG_ID);
+  });
+  await pass();
+  expect(words()).toBe("Home");
+  expect(callNow()).toMatchObject({ orgId: NORTH, status: "connecting" });
+  phone.opened = [];
+  read = [];
+}
+/** What Android's chip, the ongoing notification and the line over the tabs all open. */
+const openCall = async () => {
+  await act(async () => router.push(`/call/${CALL}`));
+  await pass();
+};
+
+test("the call opened from another workspace opens in its own, which alone is asked about it", async () => {
+  await awayFromCall();
+  await openCall();
+  expect(readValueSync(orgValueName(placeKey()))).toBe(NORTH);
+  expect(opened()).toEqual([`/call/${CALL}`, `/call/${CALL}?moved=1`]);
+  expect(controls()).toEqual(expect.arrayContaining(["Mute (off)", "Leave"]));
+  expect(new Set(read)).toEqual(new Set([NORTH]));
+});
+
+test("opened over something not saved, the call shows what it knows and its controls until that is let go", async () => {
+  await awayFromCall();
+  await act(async () => noteOngoing("Rita Alves", 0));
+  await act(async () => router.push("/form" as never));
+  await openCall();
+  expect(words()).toMatch(/Rita Alves\s*Connecting/);
+  expect(controls()).toEqual(expect.arrayContaining(["Mute", "Speaker (off)", "Leave"]));
+  expect(read).toEqual([]);
+  expect(readValueSync(orgValueName(placeKey()))).toBe(ORG_ID);
+  await act(async () => letGo());
+  await pass();
+  expect(readValueSync(orgValueName(placeKey()))).toBe(NORTH);
+});
+
+test("the call's own live connection stays as another workspace comes on screen, and closes as the call ends", async () => {
+  await awayFromCall();
+  const up = () => sockets.filter((s) => !s.closed).map((s) => (s.url.includes(NORTH) ? "north" : "acme"));
+  expect(up().sort()).toEqual(["acme", "north"]);
+  await act(async () => leaveCall());
+  await pass();
+  expect(up()).toEqual(["acme"]);
+});
+
+test("the call opened as another account goes to its own first, and opens there once the app is", async () => {
+  await awayFromCall();
+  const mine = placeKey();
+  const other = `${mine}#other`;
+  markSignedIn(mine);
+  markSignedIn(other);
+  await writeValue(orgValueName(other), ORG_ID);
+  await act(async () => setServer(other));
+  await openCall();
+  expect(read).toEqual([]);
+  await pass(500);
+  expect(placeKey()).toBe(mine);
+  // The app is drawn anew there.
+  await show(
+    <PushProvider>
+      <RealtimeProvider>
+        <Stacked first={<Home />} screens={{ "/call/[callId]": CallRoute }} />
+      </RealtimeProvider>
+    </PushProvider>,
+  );
+  await pass();
+  expect(opened()).toEqual([`/call/${CALL}`]);
 });

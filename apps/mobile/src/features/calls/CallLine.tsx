@@ -8,9 +8,8 @@ import { SPACE } from "@/ui/rhythm";
 import { rippleOf } from "@/ui/ripple";
 import { AgentFace } from "../shared/Face";
 import { useDirectory, useMeId } from "../shared/hooks";
-import { useCallPlace } from "./entry";
-import { callClock, callDropWords, clockStart, identityOf, roomIdentities } from "./logic";
-import { useCall } from "./queries";
+import { useCallElsewhere, useCallPlace, useSessionCall } from "./entry";
+import { callClock, callDropWords, clockStart, onTheFloor, roomIdentities } from "./logic";
 import { RecordingDotSaid } from "./RecordingMark";
 import { isCapturing, liveRecordingOf } from "./recording";
 import { type CallSession, leaveCall, setMic, useCallSession } from "./session";
@@ -32,18 +31,20 @@ export function CallLine({ session, inline = false }: { session: CallSession; in
   const { t } = useTranslation();
   const { colors } = useTheme();
   const dir = useDirectory();
-  const place = useCallPlace(session.channelId, session.guest);
+  const elsewhere = useCallElsewhere(session);
+  // Another workspace, or another account, has no name for it, or one of its own.
+  const place = useCallPlace(elsewhere ? undefined : session.channelId, session.guest) || session.name;
   const [, tick] = useState(0);
   useEffect(() => {
     const timer = setInterval(() => tick((n) => n + 1), 1000);
     return () => clearInterval(timer);
   }, []);
-  const speaker = session.members.find((m) => m.speaking && m.identity !== session.me);
-  const who = speaker ? identityOf(speaker.identity) : null;
+  const floor = elsewhere ? null : onTheFloor(session.members, session.me);
+  const who = floor?.does === "speaking" ? floor : null;
   const agentId = who?.kind === "agent" ? who.id : null;
   // A dropped call says so in place of its clock: the line never looks like a call going on as usual.
   const drop = callDropWords(session.status);
-  const call = useCall(session.callId).data;
+  const call = useSessionCall(session);
   const line = callSeats(call, roomIdentities(session.members), useMeId() ?? "");
   const clock = drop
     ? t(drop)
@@ -82,7 +83,7 @@ export function CallLine({ session, inline = false }: { session: CallSession; in
             small
             icon={session.mic ? "mic" : "micOff"}
             label={t(session.mic ? "mobile.phoneCall.mute" : "mobile.phoneCall.unmute")}
-            disabled={session.micBlocked || session.status === "connecting"}
+            disabled={session.micBlocked}
             onPress={() => void setMic(!session.mic)}
           />
           <IconButton small icon="callEnd" label={t("mobile.phoneCall.leave")} onPress={() => void leaveCall("left")} />
