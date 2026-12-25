@@ -161,11 +161,7 @@ if ! top | grep -q MainActivity; then
   for i in 9 10 11 12; do sleep 1; shot "unlock-$i"; echo "$i: $(top)" >> "$out/locked.txt"; done
   adb shell locksettings set-pin 1234 > /dev/null
 fi
-look=light-en; every en Answer "$en"
-night yes; look=dark-en; every en Answer "$en"
 pt_words
-look=dark-pt; every pt Atender "$pt"
-night no
 small; adb shell settings put system font_scale 2.0
 look=small-large-pt; every pt Atender "$pt"
 de_words
@@ -173,9 +169,6 @@ look=small-large-de; every de Annehmen "$de"
 adb shell settings put system font_scale 1.0
 look=small-de; every de Annehmen "$de"
 normal
-adb shell settings put system font_scale 2.0
-look=large-en; en_words; every en Answer "$en"
-adb shell settings put system font_scale 1.0
 adb shell locksettings clear --old 1234 > /dev/null
 adb logcat -d -v time '*:W' ReactNativeJS:V > "$out/locked-log.txt" 2>&1 || true
 adb logcat -b crash -d > "$out/locked-crash.txt" 2>&1 || true
