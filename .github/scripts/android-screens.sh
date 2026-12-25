@@ -26,6 +26,10 @@ for look in light dark; do
   if [ "$look" = dark ]; then adb shell cmd uimode night yes; else adb shell cmd uimode night no; fi
   sleep 2
   for tour in $TOURS; do
+    if [ "$tour" = sound ]; then
+      bash "$(dirname "$0")/android-sound.sh" "$out" "$pkg" "$look"
+      continue
+    fi
     if [ "$tour" = rings ]; then
       bash "$(dirname "$0")/android-rings.sh" "$out" "$pkg" "$look"
       continue
