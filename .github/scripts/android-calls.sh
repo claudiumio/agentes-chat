@@ -137,11 +137,11 @@ adb shell wm dismiss-keyguard
 sleep 1
 shade
 shot still-here
-was=$(reads)
+was=$(lines activity | wc -l)
 press under
 sleep 5
 shot still-here-tapped
-row 'Still here? pressed: its call on screen' "$(reads)" -gt "$was"
+row 'Still here? pressed: the server told' "$(lines activity | wc -l | tr -d ' ')" -gt "$was"
 row 'and still in the call 70 s later: beats' "$(beats_in 70)" -ge 5
 
 # The app swiped away.
