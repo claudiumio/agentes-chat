@@ -99,6 +99,18 @@ doesn't ask for it, so there the ring is a plain notification with the same two 
 sets `ANDROID_RINGS_ALONE_SINCE` to its own Android version (`apps/mobile/versions.json`), in the server released with
 it.
 
+**The phone's call is its own, not a screen's** (`apps/mobile/src/features/calls/session.ts`). It carries the server and
+account it was joined as, its workspace and its name; its requests go there with that session, and it has a live
+connection of its own for as long as it lasts, whatever the app has on screen or in the background. Opened from anywhere
+(its notification, Android's chip, the line over the tabs), the app first goes to the call's workspace, account or
+server; until it is there, and where something not saved keeps the person, a small page shows what the call itself knows.
+Signing out of its account leaves it first. On Android a foreground service (`modules/call-service`) keeps the
+microphone, and a task of the app's code beside it keeps the timers: React Native stops them as the app's screen goes,
+and the heartbeat with them. Its notification has Mute and Hang up on the locked phone too, unless the person hid calls
+there. "Still here?" is a notification with a sound where the call's page isn't in front, and a call that couldn't
+reconnect ends by itself a minute later with the app away. Its clock counts from this phone's connection, or from the
+pick-up of a call it placed.
+
 **On the web and in the desktop app** a browser is one device: a ring answered, declined or silenced in one tab ends in
 all of them and never starts again there, a reload included (`call-rings.ts` in `packages/client`, `ringsOver` in
 localStorage), and one tab sounds it (a Web Lock). Esc and a press outside only silence it; only Decline declines. Its

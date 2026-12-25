@@ -327,7 +327,10 @@ async function endNotice(reason: CallEnd) {
 /** "Still here?" as a notification, under a name of its own: one at a time, gone once they are. */
 const STILL_HERE = "call-still-here";
 
-/** Asks with a sound (a tap opens the call, and opening it is being here) where the call's own page, which asks by itself, isn't in front. */
+/**
+ * Asks with a sound where the call's own page, which asks by itself, isn't in front. A tap opens the call, and opening it
+ * is being here.
+ */
 async function askStillHere(call: CallSession) {
   if (!away() && isCallOnScreen(call.callId)) return;
   await Notifications.scheduleNotificationAsync({

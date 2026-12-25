@@ -143,15 +143,16 @@ export function OngoingCallNotice() {
   const session = useCallSession();
   const elsewhere = useCallElsewhere(session);
   const meId = useMeId() ?? "";
-  const channelId = elsewhere ? undefined : session?.channelId;
-  const place = useCallPlace(channelId, session?.guest);
-  const face = useDms(useOrgId()).data?.find((d) => d.channelId === channelId)?.with.id;
+  const place = useCallPlace(session?.channelId, session?.guest);
+  const face = useDms(useOrgId()).data?.find((d) => d.channelId === session?.channelId)?.with.id;
   const call = useSessionCall(session);
   const joined = session?.startedAt ?? 0;
   const line = callSeats(call, roomIdentities(session?.members ?? []), meId);
   const since = line.ringing ? 0 : clockStart(line, joined);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the next join is told again, of this same call too.
-  useEffect(() => noteOngoing(place, since, face), [joined, place, since, face]);
+  useEffect(() => {
+    if (!elsewhere) noteOngoing(place, since, face);
+  }, [elsewhere, joined, place, since, face]);
   return null;
 }
 

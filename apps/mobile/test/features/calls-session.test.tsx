@@ -100,7 +100,7 @@ mock.module("../../src/features/calls/hand", () => ({
   HandFace: ({ children }: { children: ReactNode }) => children,
   HandChip: () => null,
 }));
-const { callLeft, callNow, forgetCall, joinCall, leaveCall, markActive, setCamera, setMic } = await import(
+const { callLeft, callNow, forgetCall, joinCall, leaveCall, markActive, noteOngoing, setCamera, setMic } = await import(
   "../../src/features/calls/session"
 );
 const { CallScreen } = await import("../../src/features/calls/CallScreen");
@@ -1252,6 +1252,41 @@ test("a call that couldn't reconnect ends by itself a minute later with the app 
     act(() => goTo({ app: "active" }));
     usual();
   }
+});
+
+test("with another workspace on screen the call keeps its name and clock, on the line over the tabs and for its notification", async () => {
+  connects = async () => ({ disconnect: async () => undefined });
+  let read = 0;
+  screenCalls = { get: async () => new Promise<never>(() => void read++) };
+  await joinCall({
+    place: placeKey(),
+    calls: server("in").calls,
+    orgId: "northwind",
+    callId: "call",
+    channelId: "channel",
+    meId: "me",
+    join: { kind: "sfu", iceServers: [], expiresAt: "2030-01-01T00:00:00Z" },
+  });
+  const pickedUp = (callNow()?.startedAt ?? 0) - 65_000;
+  setSystemTime(pickedUp);
+  room?.onStatus("connected");
+  setSystemTime();
+  noteOngoing("#launch", pickedUp);
+  room?.onMembers([there("a:elsewhere", { speaking: true })]);
+  const Line = () => {
+    const session = useCallOn();
+    return session && <CallLine session={session} />;
+  };
+  await show(
+    <>
+      <OngoingCallNotice />
+      <Line />
+    </>,
+  );
+  expect(words()).toMatch(/^#launch · 1:0\d/);
+  expect(controls()).toEqual(expect.arrayContaining(["Back to the call in #launch"]));
+  expect(posted.at(-1)).toMatchObject({ place: "#launch", since: pickedUp });
+  expect(read).toBe(0);
 });
 
 test("a call's one line is about who speaks, else about an agent that thinks, never about me", () => {
