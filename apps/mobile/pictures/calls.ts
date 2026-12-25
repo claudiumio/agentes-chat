@@ -1,7 +1,7 @@
 import type { CallMediaList, CallTrack, CallView, MediaRequest, MediaResponse, Sdp } from "@agenteschat/client";
 import type { RTCPeerConnection } from "@livekit/react-native-webrtc";
 import { serverUrl } from "@/lib/server";
-import { ADA_ID, ORG_ID } from "../../web/test/fake-api";
+import { ADA_ID, ATLAS_ID, ORG_ID } from "../../web/test/fake-api";
 import { current } from "./world";
 import { DM_ADA_ID, NORTH_ID } from "./worlds";
 
@@ -27,6 +27,8 @@ interface Live {
 }
 const lives = new Map<string, Live>();
 
+export const sayInCall = (callId: string, event: unknown) =>
+  tell(callId, { type: "call.room", callId, events: [event] }, "me");
 const wordsOf = (callId: string) => callId.split("_").slice(2);
 /** The number after a word (`ends20`), in ms; null without the word. */
 const after = (callId: string, word: string) => {
@@ -45,7 +47,17 @@ function liveOf(callId: string): Live {
 }
 
 const others = (callId: string) =>
-  wordsOf(callId).flatMap((w) => (w === "ada" ? [`a:${ADA_ID}`] : w === "joao" ? ["u:u-joao"] : []));
+  wordsOf(callId).flatMap((w) =>
+    w === "ada"
+      ? [`a:${ADA_ID}`]
+      : w === "atlas"
+        ? [`a:${ATLAS_ID}`]
+        : w === "joao"
+          ? ["u:u-joao"]
+          : /^p\d$/.test(w)
+            ? [`u:u-${w}`]
+            : [],
+  );
 
 function viewOf(callId: string): CallView {
   const live = liveOf(callId);
@@ -90,7 +102,10 @@ function listOf(callId: string): CallMediaList {
     muted: identity.startsWith("u:"),
     layers: [],
   }));
-  return { version: ++live.version, members: others(callId), tracks, marks: {} };
+  if (wordsOf(callId).includes("films"))
+    tracks.push({ identity: "u:u-joao", name: "camera", gen: 1, muted: false, layers: ["q", "h"] });
+  const marks = Object.fromEntries(others(callId).map((id) => [id, { camera: id.startsWith("a:") }]));
+  return { version: ++live.version, members: others(callId), tracks, marks };
 }
 
 /** A description is sent whole: its ways in are all found first. */
@@ -148,7 +163,9 @@ async function media(callId: string, req: MediaRequest): Promise<MediaResponse> 
     case "subscribe": {
       const far = live.far;
       if (!far) return { op: "subscribe", offer: null, tracks: [] };
-      const made = req.tracks.map((t) => ({ ...t, line: far.addTransceiver("audio", { direction: "sendonly" }) }));
+      const made = req.tracks
+        .filter((t) => t.name !== "camera")
+        .map((t) => ({ ...t, line: far.addTransceiver("audio", { direction: "sendonly" }) }));
       const offer = await described(far, await far.createOffer({}));
       return {
         op: "subscribe",
