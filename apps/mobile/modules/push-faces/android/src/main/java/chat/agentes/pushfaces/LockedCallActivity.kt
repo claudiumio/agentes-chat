@@ -133,7 +133,9 @@ class LockedCallActivity : AppCompatActivity() {
   override fun onResume() {
     super.onResume()
     CallRings.cover(this, true)
-    ContextCompat.registerReceiver(this, unlocked, IntentFilter(Intent.ACTION_USER_PRESENT), ContextCompat.RECEIVER_NOT_EXPORTED)
+    // Exported, or it is never heard: the lock screen that says it is an app of its own to Android. No other may.
+    val present = IntentFilter(Intent.ACTION_USER_PRESENT)
+    ContextCompat.registerReceiver(this, unlocked, present, ContextCompat.RECEIVER_EXPORTED)
     tellRoot(front = true)
     host?.currentReactContext?.let(::goOn)
   }
