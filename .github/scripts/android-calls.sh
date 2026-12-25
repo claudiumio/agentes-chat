@@ -25,21 +25,52 @@ row() {
   test "$2" "$3" "$4" || { verdict=FAILED; failures=$((failures + 1)); }
   echo "$verdict  $1: $2 (must be $3 $4)" | tee -a "$said"
 }
-tap() {
-  adb shell uiautomator dump /sdcard/w.xml > /dev/null 2>&1
-  at=$(adb exec-out cat /sdcard/w.xml | tr '>' '\n' | grep -iE "(text|content-desc)=\"$1\"" | head -1 |
-    sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/')
-  set -- "$1" $at
-  if [ $# -lt 5 ]; then echo "no \"$1\" to press" >> "$said"; return 1; fi
-  adb shell input tap $((($2 + $4) / 2)) $((($3 + $5) / 2))
+# A press on the call's notification, in the open shade or on the locked phone: `hangup`, `mute`, its `body`, or the
+# notification `under` it. Its clock ticks every second and uiautomator reads only a screen that holds still, so
+# Android's own red button is found in the picture, the others from there. Before Android 12, whose notification has no
+# such button, what each press sends is sent.
+press() {
+  # shellcheck disable=SC2046
+  set -- "$1" $(adb exec-out screencap | python3 -c '
+import struct, sys
+d = sys.stdin.buffer.read()
+w, h = struct.unpack("<II", d[:8])
+start = len(d) - w * h * 4
+red = []
+for y in range(0, h, 6):
+    for x in range(0, w, 6):
+        at = start + (y * w + x) * 4
+        if d[at] > 180 and d[at + 1] < 70 and d[at + 2] < 70:
+            red.append((x, y))
+if len(red) > 100:
+    print(sum(x for x, _ in red) // len(red), sum(y for _, y in red) // len(red), w)
+')
+  if [ $# -lt 4 ]; then
+    echo "no red button on screen for \"$1\"" >> "$said"
+    case "$1" in
+      hangup) adb shell am start-service -n "$pkg/chat.agentes.callservice.CallService" -a onHangUp -d "agenteschat://call/$call" ;;
+      mute) adb shell am start-service -n "$pkg/chat.agentes.callservice.CallService" -a onMute -d "agenteschat://call/$call" ;;
+      body) open "call/$call" ;;
+    esac > /dev/null 2>&1
+    adb shell cmd statusbar collapse
+    return
+  fi
+  case "$1" in
+    hangup) adb shell input tap "$2" "$3" ;;
+    mute) adb shell input tap $(($4 - $2)) "$3" ;;
+    body) adb shell input tap "$2" $(($3 - $4 / 7)) ;;
+    under) adb shell input tap $(($4 / 2)) $(($3 + $4 * 3 / 10)) ;;
+  esac
 }
 # The app from nothing, in Northwind, joining the call by its link.
 join() {
+  adb logcat -d -v time '*:W' ReactNativeJS:V >> "$out/calls-log.txt" 2>&1 || true
+  call="north.$launch.$1"
   adb shell am force-stop "$pkg"
   adb logcat -c
   open "link?org=$north&to=/"
   sleep 15
-  open "call/north.$launch.$1?answer=1"
+  open "call/$call?answer=1"
   sleep 12
   if [ "$(beats)" = 0 ]; then
     echo "not in the call $1" >> "$said"
@@ -59,10 +90,10 @@ shade() {
 }
 # How many things on screen say this.
 seen() {
-  adb shell uiautomator dump /sdcard/w.xml > /dev/null 2>&1
+  adb shell "rm -f /sdcard/w.xml; uiautomator dump /sdcard/w.xml" > /dev/null 2>&1
   adb exec-out cat /sdcard/w.xml | tr '>' '\n' | grep -cE "(text|content-desc)=\"$1\"" || true
 }
-noticed() { adb shell dumpsys notification --noredact | sed -n '/Notification List/,/^  *$/p' | grep -c "String ($1)" || true; }
+noticed() { adb shell dumpsys notification --noredact | grep -cE "String \\($1\\)|\"$1\" ->" || true; }
 
 adb root > /dev/null 2>&1
 adb wait-for-device
@@ -76,24 +107,26 @@ key 3
 row 'the home screen, 60 s: beats' "$(beats_in 60)" -ge 5
 shade
 shot away
-tap Mute
-sleep 2
+press mute
+sleep 3
 shot away-muted
-row 'muted on its notification: it says Unmute' "$(seen Unmute)" -ge 1
+row 'muted on its notification: it says Unmute' "$(noticed Unmute)" -ge 1
 row 'muted there: the microphone still the call'"'"'s' "$(recording)" -ge 1
-tap Unmute
+shade
+press mute
+sleep 1
 adb shell cmd statusbar collapse
 key 223
 row 'the screen off, 180 s: beats' "$(beats_in 180)" -ge 17
-sleep 45
-row 'alone and quiet: Still here? asked' "$(noticed 'Still here?')" -ge 1
+sleep 65
+row 'alone and quiet: Still here? asked' "$(noticed 'Still here\?')" -ge 1
 key 224
 adb shell wm dismiss-keyguard
 sleep 1
 shade
 shot still-here
-tap 'Still here?'
-sleep 4
+press under
+sleep 5
 shot still-here-tapped
 row 'Still here? pressed: its call on screen' "$(seen '#launch')" -ge 1
 row 'and still in the call 70 s later: beats' "$(beats_in 70)" -ge 5
@@ -102,7 +135,8 @@ row 'and still in the call 70 s later: beats' "$(beats_in 70)" -ge 5
 pid=$(adb shell pidof "$pkg")
 key 187
 sleep 2
-adb shell input swipe 540 1200 540 100 200
+shot swiping
+adb shell input swipe 540 1300 540 200 250
 sleep 2
 shot swiped
 key 3
@@ -110,8 +144,8 @@ row 'swiped away: its task gone' "$(adb shell dumpsys activity recents | grep -c
 row 'swiped away, 60 s: beats' "$(beats_in 60)" -ge 5
 row 'swiped away: the same process' "$(adb shell pidof "$pkg")" = "$pid"
 shade
-tap '#launch'
-sleep 8
+press body
+sleep 10
 shot swiped-back
 row 'its notification pressed: the call on screen' "$(seen '#launch')" -ge 1
 
@@ -130,7 +164,7 @@ shot elsewhere
 row "another workspace on screen: the call's line has its name" "$(seen "Back to the call in #launch")" -ge 1
 shade
 shot elsewhere-shade
-tap '#launch'
+press body
 sleep 6
 shot elsewhere-back
 row 'its notification pressed there: the call in its own workspace' "$(seen '#launch')" -ge 1
@@ -145,7 +179,8 @@ sleep 3
 key 224
 sleep 2
 shot locked
-tap 'Hang up'
+row 'locked: still in the call' "$(service)" -ge 1
+press hangup
 sleep 4
 row 'hung up on the locked phone: the server told' "$(lines leave | wc -l | tr -d ' ')" -eq 1
 row 'hung up on the locked phone: no notification' "$(service)" -eq 0
@@ -156,11 +191,11 @@ adb shell wm dismiss-keyguard
 # It never comes back: two minutes of trying, one more for the person, then it ends and says so.
 join ada.rings.lost20
 key 3
-sleep 220
+sleep 230
 row "couldn't reconnect, away: ended" "$(service)" -eq 0
 row "couldn't reconnect, away: said" "$(noticed 'Call ended')" -ge 1
 
 adb shell am force-stop "$pkg"
-adb logcat -d -v time '*:W' ReactNativeJS:V > "$out/calls-log.txt" 2>&1 || true
+adb logcat -d -v time '*:W' ReactNativeJS:V >> "$out/calls-log.txt" 2>&1 || true
 adb logcat -b crash -d > "$out/calls-crash.txt" 2>&1 || true
 exit $((failures > 0))

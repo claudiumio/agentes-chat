@@ -356,8 +356,11 @@ const LOST_LEAVE_MS = 60_000;
 
 function tick() {
   if (!current || current.status === "ended") return;
-  const lost = current.status === "lost" ? Date.now() - (current.droppedAt ?? 0) - RECONNECT_LIMIT_MS : 0;
-  if (lost >= LOST_LEAVE_MS && away()) return void leaveCall("lost");
+  const { status, droppedAt } = current;
+  const down = droppedAt === null ? 0 : Date.now() - droppedAt;
+  // The media tries for ever, its microphone open: past the limit it lets go, and the person is asked.
+  if (status === "reconnecting" && !rejoiner && down >= RECONNECT_LIMIT_MS) return rejoin(droppedAt ?? Date.now());
+  if (status === "lost" && down >= RECONNECT_LIMIT_MS + LOST_LEAVE_MS && away()) return void leaveCall("lost");
   if (peopleIn(current.members) === 1 && agentsBusy(current.members)) markActive();
   const phase = idlePhase(peopleIn(current.members), current.lastActiveAt, Date.now());
   if (phase === "leave") void leaveCall("idle");

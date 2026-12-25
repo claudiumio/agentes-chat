@@ -317,10 +317,12 @@ test("Try again on a call I started starts it again: leaving it alone ended it",
 /** What has arrived of the others' videos, as `identity/name`. */
 const sends = new Set<string>();
 
+/** How many rooms were let go of. */
+let closed = 0;
 /** In the call, connected, its screen drawn, the room heard from by `room`. */
 async function inCall(answers?: (api: ApiClient) => void, more: ReactNode = null) {
   connects = async () => ({
-    disconnect: async () => undefined,
+    disconnect: async () => void closed++,
     setFacing: async () => undefined,
     setMic: async () => undefined,
     videoOf: (who: string, name?: string) => (sends.has(`${who}/${name}`) ? { streamURL: `${who}/${name}` } : null),
@@ -1235,11 +1237,14 @@ test("a call that couldn't reconnect ends by itself a minute later with the app 
   const usual = looksOften();
   try {
     await inCall();
+    // The media tries for ever by itself; two minutes in, its microphone is let go of.
+    const before = closed;
     room?.onStatus("reconnecting");
-    setSystemTime(Date.now() + 121_000);
-    room?.onStatus("lost");
-    await later(0);
+    await later(110_000);
+    expect(callNow()?.status).toBe("reconnecting");
+    await later(11_000);
     expect(callNow()?.status).toBe("lost");
+    expect(closed).toBe(before + 1);
     // Someone looks at it, with Try again under their thumb.
     await later(120_000);
     expect(callNow()?.status).toBe("lost");

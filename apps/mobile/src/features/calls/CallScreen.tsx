@@ -128,6 +128,8 @@ export function CallScreen({ callId, answer = false }: { callId: string; answer?
   // Another workspace's ring: this one has no such call to ask about.
   const there = (useRing(callId)?.orgId ?? orgId) !== orgId;
   const elsewhere = useCallElsewhere(mine);
+  // Opened there it goes to the call's own; left up as the app goes elsewhere, it never takes it back.
+  const [goes] = useState(elsewhere);
   const call = useCall(there || elsewhere ? null : callId);
   const { ring, rings, called } = useCallRing(callId, call);
   /** It rang here last: once that stops it goes, never turning into "Join". */
@@ -151,7 +153,7 @@ export function CallScreen({ callId, answer = false }: { callId: string; answer?
   if (mine && mine.status !== "ended") {
     rang.current = false;
     answers.current = false;
-    if (elsewhere) return <CallElsewhere session={mine} />;
+    if (elsewhere) return <CallElsewhere session={mine} goes={goes} />;
     return (
       <LivePause paused={sheetUp}>
         {/* The right hand's screen in here is the place its work in this conversation is on. */}

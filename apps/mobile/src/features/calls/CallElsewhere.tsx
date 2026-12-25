@@ -18,7 +18,7 @@ import { type CallSession, callNow, leaveCall, setMic, setSpeaker } from "./sess
  * first, and the call opens there. Until then, and where the person stays (something not saved asks about itself first),
  * it is this: what the call itself knows, and its controls.
  */
-export function CallElsewhere({ session }: { session: CallSession }) {
+export function CallElsewhere({ session, goes }: { session: CallSession; goes: boolean }) {
   const { t } = useTranslation();
   const { orgs, setOrgId } = useOrg();
   const here = usePlace();
@@ -27,7 +27,7 @@ export function CallElsewhere({ session }: { session: CallSession }) {
   const opens = place === here ? orgs.some((o) => o.id === orgId) : signedInServers().includes(place);
   // biome-ignore lint/correctness/useExhaustiveDependencies: asked once, as it opens.
   useEffect(() => {
-    if (!opens) return;
+    if (!goes || !opens) return;
     leaveHeldScreens(() => {
       const now = callNow();
       if (now?.callId !== callId || now.status === "ended") return;

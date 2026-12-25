@@ -696,6 +696,18 @@ test("the call opened from another workspace opens in its own, which alone is as
   expect(new Set(read)).toEqual(new Set([NORTH]));
 });
 
+test("the call's page left up as the app goes to another workspace doesn't take it back", async () => {
+  await open();
+  await says(ring());
+  await press("Answer");
+  await pass();
+  phone.opened = [];
+  await act(async () => goToOrg(ORG_ID));
+  await pass();
+  expect(opened()).toEqual([]);
+  expect(readValueSync(orgValueName(placeKey()))).toBe(ORG_ID);
+});
+
 test("opened over something not saved, the call shows what it knows and its controls until that is let go", async () => {
   await awayFromCall();
   await act(async () => noteOngoing("Rita Alves", 0));
