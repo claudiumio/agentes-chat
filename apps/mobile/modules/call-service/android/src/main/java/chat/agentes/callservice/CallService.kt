@@ -59,7 +59,13 @@ class CallService : Service() {
     val types = typesOf(mic != MIC_BLOCKED, intent?.getBooleanExtra(EXTRA_CAMERA, false) == true)
     val manager = getSystemService(NotificationManager::class.java)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager.getNotificationChannel(CHANNEL) == null) {
-      manager.createNotificationChannel(NotificationChannel(CHANNEL, text, NotificationManager.IMPORTANCE_LOW))
+      // Android leaves a silent channel's notifications (IMPORTANCE_LOW) out of the lock screen, where Hang up is needed:
+      // one that may sound, with no sound. An app can't raise a channel it made, so the old one goes.
+      manager.deleteNotificationChannel(SILENT_CHANNEL)
+      val channel = NotificationChannel(CHANNEL, text, NotificationManager.IMPORTANCE_DEFAULT)
+      channel.setSound(null, null)
+      channel.enableVibration(false)
+      manager.createNotificationChannel(channel)
     }
     // The call in both intents' address, so one call's button never hangs up the next one.
     val call = callUri(callId)
@@ -152,7 +158,8 @@ class CallService : Service() {
     resources.getIdentifier("notification_icon", "drawable", packageName).takeIf { it != 0 } ?: applicationInfo.icon
 
   companion object {
-    const val CHANNEL = "calls_ongoing"
+    const val CHANNEL = "calls_current"
+    private const val SILENT_CHANNEL = "calls_ongoing"
     const val NOTIFICATION_ID = 4417
     /** Its buttons, by the event each is told to the app's code as. */
     const val HANG_UP = "onHangUp"

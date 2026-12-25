@@ -130,6 +130,7 @@ row 'Still here? pressed: its call on screen' "$(reads)" -gt "$was"
 row 'and still in the call 70 s later: beats' "$(beats_in 70)" -ge 5
 
 # The app swiped away.
+join ada.rings
 pid=$(adb shell pidof "$pkg")
 tasks() { adb shell dumpsys activity recents | grep -c "A=.*:$pkg" || true; }
 key 187
