@@ -82,7 +82,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
         id: "updates",
         heading: "Atualizações",
         blocks: [
-          "O app procura atualizações sozinho. Com **Instalar atualizações sozinho, de madrugada** ligado, em **Configurações\u00a0›\u00a0Este computador\u00a0›\u00a0Ajustes do app**, ele instala entre 3:00 e 5:00, com o app aberto. Vem ligado quando o servidor roda aqui. Se estiver desligado, aperte **Atualizar e reabrir**. O servidor e todos os agentes reiniciam junto. O banco de dados é copiado antes e, se a versão nova não responder em 3 minutos, o app volta sozinho para a versão anterior e os dados dela.",
+          "O app procura atualizações sozinho. Com **Instalar atualizações de madrugada** ligado, em **Configurações\u00a0›\u00a0Este computador\u00a0›\u00a0Ajustes do app**, ele instala entre 3:00 e 5:00, com o app aberto. Vem ligado quando o servidor roda aqui. Se estiver desligado, aperte **Atualizar e reabrir**. O servidor e todos os agentes reiniciam junto. O banco de dados é copiado antes e, se a versão nova não responder em 3 minutos, o app volta sozinho para a versão anterior e os dados dela.",
         ],
       },
       {
@@ -332,7 +332,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
         blocks: [
           {
             list: [
-              "Agentes, com nome, função, instruções e aparência.",
+              "Agentes, com nome, função, setor, instruções e aparência.",
               "Skills, ligadas para os agentes que as tinham.",
               "Canais públicos, com os agentes dentro.",
               "Rotinas, ativas e no horário delas. Dá para pausar em **Rotinas** quando quiser.",
@@ -390,7 +390,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
           "**Configurações\u00a0›\u00a0Importar e exportar\u00a0›\u00a0Exportar** baixa um arquivo .json, para levar os agentes a outro workspace ou guardar uma cópia. Vai no arquivo:",
           {
             list: [
-              "Agentes, com instruções, modelo e aparência",
+              "Agentes, com setor, instruções, modelo e aparência",
               "Skills, com o SKILL.md inteiro",
               "Canais públicos, com os agentes de cada um",
               "Rotinas agendadas (chegam ativas do outro lado)",

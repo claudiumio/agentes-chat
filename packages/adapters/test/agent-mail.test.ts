@@ -4,6 +4,7 @@ import {
   AgentMailSignatureError,
   createAgentMail,
   createFakeMillionSend,
+  EXTRACTED_MAX,
   FileTooLargeError,
   MailAuthError,
 } from "../src";
@@ -264,10 +265,50 @@ describe("receiving", () => {
       const heldReason = verdict === "quarantined" ? "injection" : null;
       expect(got).toMatchObject({ verdict, heldReason, text: null, attachments: [], headers: {} });
       expect(JSON.stringify(got)).not.toContain("secret words");
+      // Only for a person who asked to see it.
+      const shown = await mail.received(emailId, inboxId, { held: true });
+      expect(shown).toMatchObject({ verdict, text: "secret words", attachments: [{ name: "secret words.pdf" }] });
       if (verdict !== "quarantined") continue;
       ms.release(emailId);
       expect(await mail.received(emailId, inboxId)).toMatchObject({ verdict: "released", text: "secret words" });
     }
+  });
+
+  test("one in quarantine is let through there, unless the screening holds it again; any other needs nothing", async () => {
+    const { ms, mail, inboxId } = await setup();
+    const verdict = async (emailId: string) => (await mail.received(emailId, inboxId))?.verdict;
+    const held = ms.deliver({ to: ADA, from: "bia@example.com", verdict: "quarantined", heldReason: "phishing" });
+    ms.state.holdsAgain = true;
+    expect(await mail.release(inboxId, held.emailId)).toBe("held");
+    expect(await verdict(held.emailId)).toBe("quarantined");
+    ms.state.holdsAgain = false;
+    expect(await mail.release(inboxId, held.emailId)).toBe("released");
+    expect(await mail.release(inboxId, held.emailId)).toBe("not_held");
+    expect(await verdict(held.emailId)).toBe("released");
+    const marked = ms.deliver({ to: ADA, from: "bia@example.com", verdict: "suspicious" });
+    expect(await mail.release(inboxId, marked.emailId)).toBe("not_held");
+    expect(await verdict(marked.emailId)).toBe("suspicious");
+    ms.next("/release", { status: 403, name: "restricted_api_key" });
+    expect((await failure(mail.release(inboxId, held.emailId))).code).toBe("restricted_api_key");
+  });
+
+  test("one longer than the service extracts is whole as plain text, and says it was cut when it came as HTML", async () => {
+    const { ms, mail, inboxId } = await setup();
+    const textOf = async (text: string, html?: string) => {
+      const { emailId } = ms.deliver({ to: ADA, from: "bia@example.com", text, ...(html ? { html } : {}) });
+      return (await mail.received(emailId, inboxId))?.text ?? "";
+    };
+    const text = `${"The list goes on. ".repeat(3000)}The last line.`;
+    expect(await textOf(text)).toBe(text);
+    const cut = await textOf(text, `<p>${text}</p>`);
+    expect(cut).toStartWith(text.slice(0, EXTRACTED_MAX));
+    expect(cut).not.toContain("The last line.");
+    expect(cut).toEndWith("Its sender didn't cut it.]");
+    expect(await textOf("Short.", "<p>Short.</p>")).toBe("Short.");
+    // Cleaned as the service cleans what it extracts: a NUL would keep the email from being stored.
+    const [NUL, ESC] = [String.fromCharCode(0), String.fromCharCode(27)];
+    expect(await textOf(`\n\n${text}\r\nAnd${NUL} more${ESC}[2J.`)).toBe(`${text}\nAnd more[2J.`);
+    expect(await textOf(`Dear${ESC} Ada, ${text}`)).toBe(`Dear Ada, ${text}`);
   });
 
   test("the verdict is the one for the inbox asked about", async () => {
@@ -383,6 +424,10 @@ describe("attachments", () => {
       const file = ms.received.get(held.emailId)?.attachments[0]?.id ?? "";
       const refused = await failure(mail.attachment(inboxId, held.emailId, file));
       expect([refused.code, refused.retryable]).toEqual(["not_found", false]);
+      // One its caller let out by itself is only marked there: what waits in quarantine is never given.
+      const letOut = mail.attachment(inboxId, held.emailId, file, { suspicious: true });
+      if (verdict === "suspicious") expect((await letOut).data).toHaveLength(1);
+      else expect((await failure(letOut)).code).toBe("not_found");
       expect((await mail.attachment(other.inboxId, held.emailId, file)).data).toHaveLength(1);
     }
   });

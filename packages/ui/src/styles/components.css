@@ -8128,6 +8128,12 @@ html:not([data-pointer]) .ac-btn--primary:focus-visible {
   padding: 0 10px;
   font-size: var(--text-sm);
 }
+/* Filling a phone's row, the choices share its room: only a tight one is as narrow as this. */
+@media (max-width: 640px) {
+  .ac-seg--sm.ac-seg--block > .ac-seg__item {
+    padding: var(--space-1);
+  }
+}
 .ac-seg__item[data-on] {
   color: var(--ink);
 }
@@ -16982,6 +16988,18 @@ html:not([data-pointer]) .ac-carousel__arrow:focus-visible {
 }
 .ac-actrow > .ac-actrow__text + * {
   margin-inline-start: auto;
+}
+/* Words that are a box's label: the whole row toggles it, not only the words. What follows them stays its own. */
+.ac-actrow:has(> label.ac-actrow__text) {
+  position: relative;
+}
+.ac-actrow > label.ac-actrow__text::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.ac-actrow > label.ac-actrow__text ~ * {
+  position: relative;
 }
 
 /*
