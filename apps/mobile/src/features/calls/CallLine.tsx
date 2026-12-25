@@ -1,187 +1,227 @@
 import { callSeats } from "@agenteschat/client/lib/call-seat";
-import { type ReactNode, useEffect, useState } from "react";
+import { light } from "@agenteschat/tokens";
+import { useSegments } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+import { createContext, type ReactNode, useContext, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, Pressable, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { StyleSheet, View } from "react-native";
+import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
+// Not among the library's exports: what tells its Android toolbars that the status bar's room is taken above them.
+import { EdgeInsetApplicationContext } from "react-native-screens/src/components/contexts/EdgeInsetApplicationContext";
 import { orgValueName, setServer, signedInServers, usePlace } from "@/lib/server";
 import { writeValue } from "@/lib/storage";
-import { IconButton, Text, useTheme } from "@/ui";
+import { useSession } from "@/providers/session";
+import { CHROME_MAX_SCALE, Icon, type IconName, Pressable, PressScale, Text, TextCap, weights } from "@/ui";
 import { router } from "@/ui/navigation";
-import { SPACE } from "@/ui/rhythm";
+import { withAlpha } from "@/ui/palette";
+import { SPACE, TOOL_H } from "@/ui/rhythm";
 import { rippleOf } from "@/ui/ripple";
-import { AgentFace } from "../shared/Face";
 import { leaveHeldScreens } from "../shared/hold-screen";
-import { useDirectory, useMeId } from "../shared/hooks";
-import { alongStrip } from "../work-along/logic";
-import { openCallNext, useCallElsewhere, useCallPlace, useSessionCall } from "./entry";
-import { callClock, callDropWords, clockStart, onTheFloor, roomIdentities } from "./logic";
+import { useMeId } from "../shared/hooks";
+import { CALL_BAR, holdCallBar, useCallBarOff } from "./bar";
+import { openCallNext, useSessionCall } from "./entry";
+import { callDropWords, clockStart, roomIdentities } from "./logic";
+import { Clock } from "./parts";
 import { RecordingDotSaid } from "./RecordingMark";
 import { isCapturing, liveRecordingOf } from "./recording";
-import { type CallSession, leaveCall, setMic, useCallSession } from "./session";
+import { type CallSession, leaveCall, setMic, useCallSession, useInCall } from "./session";
 
-const ANDROID = Platform.OS === "android";
-
-/** The call this phone is in, while it is on: the line over the tabs shows it ahead of the agents' work. */
+/** The call this phone is in, while it is on. */
 export function useCallOn(): CallSession | null {
   const session = useCallSession();
   return session && session.status !== "ended" ? session : null;
 }
 
-/**
- * The call while browsing, in the work line's place over the tabs (`WorkAlong`): where it is and who speaks or how long
- * it has gone on, the microphone and Leave. A tap brings the call back. `inline`: the short copy beside iOS 26's folded
- * tab bar, the clock alone.
- */
-export function CallLine({ session, inline = false }: { session: CallSession; inline?: boolean }) {
-  const { t } = useTranslation();
-  const dir = useDirectory();
-  const elsewhere = useCallElsewhere(session);
-  // Another workspace, or another account, has no name for it, or one of its own.
-  const place = useCallPlace(elsewhere ? undefined : session.channelId, session.guest) || session.name;
-  useEverySecond();
-  const floor = elsewhere ? null : onTheFloor(session.members, session.me);
-  const who = floor?.does === "speaking" ? floor : null;
-  const agentId = who?.kind === "agent" ? who.id : null;
-  // A dropped call says so in place of its clock: the line never looks like a call going on as usual.
-  const drop = callDropWords(session.status);
-  const call = useSessionCall(session);
-  const line = callSeats(call, roomIdentities(session.members), useMeId() ?? "");
-  const clock = drop
-    ? t(drop)
-    : line.ringing
-      ? t("call.ringing")
-      : callClock(Date.now() - clockStart(line, session.startedAt));
-  const recording = isCapturing(liveRecordingOf(call));
-  const words =
-    who && session.status === "connected"
-      ? t("mobile.phoneCall.speaking", { name: dir.nameOf({ type: who.kind, id: who.id }) })
-      : clock;
-  return (
-    <LineRow session={session} place={place} inline={inline} onPress={() => router.push(`/call/${session.callId}`)}>
-      {recording ? <RecordingDotSaid /> : null}
-      {agentId ? <AgentFace agentId={agentId} size={24} live={false} /> : null}
-      <View style={styles.words}>
-        {inline ? (
-          <Text variant="subhead" numberOfLines={1}>
-            {clock}
-          </Text>
-        ) : (
-          <Text variant="subhead" numberOfLines={1}>
-            {`${place} · ${words}`}
-          </Text>
-        )}
-      </View>
-    </LineRow>
-  );
-}
+/** A call that is on, as phones show one: green in both themes, its words white. */
+const GROUND = light.ok;
+const WORDS = "#ffffff";
+
+/** The bar is drawn above already, or this is over what it belongs under. */
+const Above = createContext(false);
 
 /**
- * The call where the app has no workspace to draw its line over (adding an account, signed out by the server): the same
- * line at the foot of those screens, from what the call itself knows. A tap goes back to its account, and opens it there.
+ * The pages, under the bar of the call this phone is in: they are laid out below it, as below a taller status bar. Not a
+ * sheet, which comes over both. Around the workspace's own pages (`inside`), so what opens over the window from them (a
+ * held message, a picture) keeps its measures; and around the whole app, `on` while a page of no workspace is on screen:
+ * the sign-in, the first run, an invitation, a suspended workspace.
  */
-export function CallLineOutside() {
-  const session = useCallOn();
-  return session && <OutsideLine session={session} />;
-}
-
-function OutsideLine({ session }: { session: CallSession }) {
-  const { t } = useTranslation();
-  const { colors } = useTheme();
-  const safe = useSafeAreaInsets();
-  const { callId, orgId, place } = session;
-  const back = usePlace() !== place && signedInServers().includes(place);
-  useEverySecond();
-  const drop = callDropWords(session.status);
-  const name = session.name || t("mobile.phoneCall.ongoing");
-  const goBack = () =>
-    leaveHeldScreens(() => {
-      openCallNext(callId);
-      void writeValue(orgValueName(place), orgId).then(() => setServer(place));
-    });
+export function CallTop({
+  on = true,
+  inside = false,
+  children,
+}: {
+  on?: boolean;
+  inside?: boolean;
+  children: ReactNode;
+}) {
+  const above = useContext(Above);
+  const off = useCallBarOff();
+  const up = useInCall() && on && !off && !above;
+  const insets = useSafeAreaInsets();
+  const under = useMemo(() => (up ? { ...insets, top: 0 } : insets), [up, insets]);
+  const edges = useContext(EdgeInsetApplicationContext);
+  const taken = useMemo(() => (up ? { ...edges, topAlreadyApplied: true } : edges), [up, edges]);
   return (
-    <View
-      style={[
-        styles.outside,
-        { backgroundColor: ANDROID ? colors.chrome : colors.raised, borderTopColor: colors.line },
-        { paddingBottom: safe.bottom },
-      ]}
-    >
-      <View style={styles.outsideRow}>
-        <LineRow session={session} place={name} onPress={back ? goBack : undefined}>
-          <View style={styles.words}>
-            <Text variant="subhead" numberOfLines={1}>
-              {`${name} · ${drop ? t(drop) : callClock(Math.max(0, Date.now() - session.startedAt))}`}
-            </Text>
-          </View>
-        </LineRow>
+    <View style={styles.fill}>
+      {up ? <CallBar inside={inside} /> : null}
+      <View style={styles.fill}>
+        <Above.Provider value={above || up}>
+          <EdgeInsetApplicationContext.Provider value={taken}>
+            <SafeAreaInsetsContext.Provider value={under}>{children}</SafeAreaInsetsContext.Provider>
+          </EdgeInsetApplicationContext.Provider>
+        </Above.Provider>
       </View>
     </View>
   );
 }
 
-function useEverySecond() {
-  const [, tick] = useState(0);
-  useEffect(() => {
-    const timer = setInterval(() => tick((n) => n + 1), 1000);
-    return () => clearInterval(timer);
-  }, []);
+/** Where the call is, its clock, the microphone and Leave. A tap on the words opens the call. */
+function CallBar({ inside }: { inside: boolean }) {
+  const { t } = useTranslation();
+  const session = useCallOn();
+  const insets = useSafeAreaInsets();
+  useEffect(holdCallBar, []);
+  const open = useOpenCall(session);
+  if (!session) return null;
+  const place = session.name || t("mobile.phoneCall.ongoing");
+  return (
+    <View
+      style={[
+        styles.bar,
+        { height: insets.top + CALL_BAR, paddingTop: insets.top },
+        { paddingLeft: insets.left, paddingRight: insets.right + SPACE[2] },
+      ]}
+    >
+      <StatusBar style="light" animated />
+      <TextCap max={CHROME_MAX_SCALE}>
+        <Pressable
+          onPress={open}
+          disabled={!open}
+          accessibilityRole={open ? "button" : undefined}
+          accessibilityLabel={open ? t("mobile.phoneCall.returnToCallIn", { place }) : undefined}
+          android_ripple={rippleOf(withAlpha(WORDS, 0.2))}
+          style={({ pressed }) => [styles.words, pressed && styles.pressed]}
+        >
+          <Text variant="subhead" numberOfLines={1} style={styles.place}>
+            {place}
+          </Text>
+          {inside ? <HereTime session={session} /> : <Time session={session} from={session.startedAt} />}
+        </Pressable>
+        <Round
+          icon={session.mic ? "mic" : "micOff"}
+          label={t("mobile.phoneCall.microphone")}
+          checked={session.mic}
+          fill={session.mic ? withAlpha(WORDS, 0.2) : WORDS}
+          ink={session.mic ? WORDS : GROUND}
+          disabled={session.micBlocked}
+          onPress={() => void setMic(!session.mic)}
+        />
+        <Round
+          icon="callEnd"
+          label={t("mobile.phoneCall.leave")}
+          fill={light.danger}
+          ink={WORDS}
+          onPress={() => void leaveCall("left")}
+        />
+      </TextCap>
+    </View>
+  );
 }
 
-/** The line's own press, and its microphone and Leave; `inline`, neither of those. */
-function LineRow({
-  session,
-  place,
-  inline = false,
-  onPress,
-  children,
-}: {
-  session: CallSession;
-  place: string;
-  inline?: boolean;
-  onPress: (() => void) | undefined;
-  children: ReactNode;
-}) {
-  const { t } = useTranslation();
-  const { colors } = useTheme();
+/**
+ * Back to the call from wherever the app is; undefined with nowhere to go: its account's own sign-in. From another
+ * account the app goes to the call's first, and opens it there.
+ */
+function useOpenCall(session: CallSession | null): (() => void) | undefined {
+  const here = usePlace();
+  const { signedIn } = useSession();
+  const inApp = useSegments()[0] === "(app)";
+  if (!session) return;
+  const { callId, orgId, place } = session;
+  if (inApp && signedIn) return () => router.push(`/call/${callId}`);
+  // A page over the app (an invitation, the first run) goes, and the call comes in its place.
+  if (place === here) return signedIn ? () => leaveHeldScreens(() => router.dismissTo(`/call/${callId}`)) : undefined;
+  if (!signedInServers().includes(place)) return;
+  return () =>
+    leaveHeldScreens(() => {
+      openCallNext(callId);
+      void writeValue(orgValueName(place), orgId).then(() => setServer(place));
+    });
+}
+
+/** The clock with what the call's own workspace knows of it, on screen: that it still rings, that it is recorded. */
+function HereTime({ session }: { session: CallSession }) {
+  const call = useSessionCall(session);
+  const line = callSeats(call, roomIdentities(session.members), useMeId() ?? "");
   return (
-    <Pressable
+    <>
+      {isCapturing(liveRecordingOf(call)) ? (
+        <View style={styles.recorded}>
+          <RecordingDotSaid />
+        </View>
+      ) : null}
+      <Time session={session} from={clockStart(line, session.startedAt)} ringing={line.ringing} />
+    </>
+  );
+}
+
+function Time({ session, from, ringing = false }: { session: CallSession; from: number; ringing?: boolean }) {
+  const { t } = useTranslation();
+  // A dropped call says so in place of its clock: the bar never looks like a call going on as usual.
+  const drop = callDropWords(session.status);
+  return (
+    <Text variant="subhead" numberOfLines={1} style={styles.clock}>
+      {drop ? t(drop) : ringing ? t("call.ringing") : <Clock from={from} />}
+    </Text>
+  );
+}
+
+/** A round control of the bar: 32 across, a finger's room around it. */
+function Round({
+  icon,
+  label,
+  checked,
+  fill,
+  ink,
+  disabled = false,
+  onPress,
+}: {
+  icon: IconName;
+  label: string;
+  checked?: boolean;
+  fill: string;
+  ink: string;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <PressScale
       onPress={onPress}
-      disabled={!onPress}
-      // With nowhere to go, a screen reader still reaches the microphone and Leave in it.
-      accessible={onPress !== undefined}
-      accessibilityRole="button"
-      accessibilityLabel={t("mobile.phoneCall.returnToCallIn", { place })}
-      android_ripple={rippleOf(colors.ripple)}
-      style={({ pressed }) => [styles.row, inline && styles.inline, pressed && !ANDROID && styles.pressed]}
+      disabled={disabled}
+      accessibilityRole={checked === undefined ? "button" : "switch"}
+      accessibilityLabel={label}
+      accessibilityState={{ ...(checked === undefined ? {} : { checked }), disabled }}
+      ripple={{ color: withAlpha(ink, 0.3), borderless: true, radius: TOOL_H / 2 }}
+      style={styles.target}
+      contentStyle={styles.middle}
     >
-      {children}
-      {inline ? null : (
-        <>
-          <IconButton
-            small
-            icon={session.mic ? "mic" : "micOff"}
-            label={t(session.mic ? "mobile.phoneCall.mute" : "mobile.phoneCall.unmute")}
-            disabled={session.micBlocked}
-            onPress={() => void setMic(!session.mic)}
-          />
-          <IconButton small icon="callEnd" label={t("mobile.phoneCall.leave")} onPress={() => void leaveCall("left")} />
-        </>
-      )}
-    </Pressable>
+      <View style={[styles.round, { backgroundColor: fill, opacity: disabled ? 0.5 : 1 }]}>
+        <Icon name={icon} size={18} color={ink} />
+      </View>
+    </PressScale>
   );
 }
 
 const styles = StyleSheet.create({
-  row: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: ANDROID ? SPACE[4] : SPACE[2],
-    paddingHorizontal: SPACE[4],
-  },
-  outside: { borderTopWidth: ANDROID ? 0 : StyleSheet.hairlineWidth },
-  outsideRow: { minHeight: alongStrip(Platform.OS), flexDirection: "row" },
-  inline: { paddingHorizontal: SPACE[3], gap: SPACE[2] },
-  pressed: { opacity: 0.6 },
-  words: { flex: 1, minWidth: 0 },
+  fill: { flex: 1 },
+  bar: { flexDirection: "row", backgroundColor: GROUND },
+  words: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: SPACE[2], paddingLeft: SPACE[4] },
+  pressed: { opacity: 0.7 },
+  place: { flexShrink: 1, color: WORDS, fontWeight: weights.semibold },
+  clock: { color: WORDS, fontVariant: ["tabular-nums"] },
+  // Its red reads on no green.
+  recorded: { height: SPACE[4], justifyContent: "center", borderRadius: SPACE[2], backgroundColor: WORDS },
+  target: { width: CALL_BAR, height: CALL_BAR },
+  middle: { alignItems: "center", justifyContent: "center" },
+  round: { width: TOOL_H, height: TOOL_H, borderRadius: TOOL_H / 2, alignItems: "center", justifyContent: "center" },
 });

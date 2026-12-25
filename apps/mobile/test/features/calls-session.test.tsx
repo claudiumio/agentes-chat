@@ -107,7 +107,7 @@ const { CallScreen } = await import("../../src/features/calls/CallScreen");
 const { forgetRings } = await import("../../src/features/calls/rings");
 const { VoiceSection } = await import("../../src/features/calls/VoiceSection");
 const { CallerRing, ControlTakenOver, OngoingCallNotice } = await import("../../src/features/calls/entry");
-const { CallLine, useCallOn } = await import("../../src/features/calls/CallLine");
+const { CallTop } = await import("../../src/features/calls/CallLine");
 const { callKeys } = await import("../../src/features/calls/queries");
 const { onTheFloor } = await import("../../src/features/calls/logic");
 const { hrefForPush } = await import("../../src/features/links/logic");
@@ -167,7 +167,7 @@ test("leaving while it connects stops the join, and leaves my other device in th
   const joining = join(s.calls);
   await Bun.sleep(5);
   await show(<CallScreen callId="call" />);
-  expect(controls()).toEqual(expect.arrayContaining(["Mute (off)", "Camera (off)", "Speaker (off)", "Leave"]));
+  expect(controls()).toEqual(expect.arrayContaining(["Microphone", "Camera (off)", "Speaker (off)", "Leave"]));
   await press("Leave");
   await joining;
   expect(signal?.aborted).toBe(true);
@@ -948,8 +948,7 @@ async function placed(
   });
   const Screens = () => {
     queries = useQueryClient();
-    const session = useCallOn();
-    return session && <CallLine session={session} inline />;
+    return <CallTop inside>{null}</CallTop>;
   };
   room?.onStatus("connected");
   room?.onMembers([there(`u:${ME}`)]);
@@ -986,13 +985,14 @@ const joao = (state: CallParticipant["state"]): CallParticipant => ({
   guest: true,
   joinedAt: null,
 });
-const line = () => document.querySelector("aside")?.textContent;
+/** The bar, after the call's name, which its workspace doesn't say here. */
+const line = () => document.querySelector("aside")?.textContent?.replace("In a call", "");
 const ringTime = () => Bun.sleep(800);
 
-test("a direct call I placed rings, on the call's screen and the line over the tabs, until its agent is in; then the clock from 0:00", async () => {
+test("a direct call I placed rings, on the call's page and the bar, until its agent is in; then the clock from 0:00", async () => {
   const { says, rang } = await placed("dm", [ada("joining", null)]);
-  // Its tile, and the bar in place of the clock and the count.
-  expect(on().getAllByText("Ringing")).toHaveLength(3);
+  // Under its name, and on the bar in place of the clock.
+  expect(on().getAllByText("Ringing")).toHaveLength(2);
   expect(words()).not.toContain("in the call");
   expect(words()).not.toContain("in a moment");
   expect(line()).toBe("Ringing");
@@ -1000,12 +1000,12 @@ test("a direct call I placed rings, on the call's screen and the line over the t
   expect(rang()).toBe(1);
   // In the room, not hearing yet.
   await says([ada("joining", null)], [there(`a:${ADA_ID}`)]);
-  expect(on().getAllByText("Ringing")).toHaveLength(3);
+  expect(on().getAllByText("Ringing")).toHaveLength(2);
 
   const now = new Date().toISOString();
   await says([ada("in", now)], [there(`a:${ADA_ID}`)]);
   expect(on().queryByText("Ringing")).toBeNull();
-  expect(words()).toMatch(/0:0\d · 2 in the call/);
+  expect(words()).toMatch(/^Ada0:0\d/);
   expect(line()).toMatch(/^0:0\d$/);
   // Its voice starts again: it reconnects, the clock goes on, nothing rings.
   await says([ada("joining", now)], []);
@@ -1266,7 +1266,7 @@ test("a call that couldn't reconnect ends by itself a minute later with the app 
   }
 });
 
-test("with another workspace on screen the call keeps its name and clock, on the line over the tabs and for its notification", async () => {
+test("with another workspace on screen the call keeps its name and clock, on the bar and for its notification", async () => {
   connects = async () => ({ disconnect: async () => undefined });
   let read = 0;
   screenCalls = { get: async () => new Promise<never>(() => void read++) };
@@ -1285,17 +1285,13 @@ test("with another workspace on screen the call keeps its name and clock, on the
   setSystemTime();
   noteOngoing("#launch", pickedUp);
   room?.onMembers([there("a:elsewhere", { speaking: true })]);
-  const Line = () => {
-    const session = useCallOn();
-    return session && <CallLine session={session} />;
-  };
   await show(
     <>
       <OngoingCallNotice />
-      <Line />
+      <CallTop inside>{null}</CallTop>
     </>,
   );
-  expect(words()).toMatch(/^#launch · 1:0\d/);
+  expect(words()).toMatch(/^#launch1:0\d/);
   expect(controls()).toEqual(expect.arrayContaining(["Back to the call in #launch"]));
   expect(posted.at(-1)).toMatchObject({ place: "#launch", since: pickedUp });
   expect(read).toBe(0);
