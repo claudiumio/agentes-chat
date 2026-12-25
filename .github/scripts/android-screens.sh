@@ -24,6 +24,7 @@ adb shell settings put global animator_duration_scale 1
 adb shell wm size > "$out/display.txt"
 adb shell wm density >> "$out/display.txt"
 failed=0
+bash "$(dirname "$0")/trial-ear.sh" "$out" || true
 for look in light dark; do
   if [ "$look" = dark ]; then adb shell cmd uimode night yes; else adb shell cmd uimode night no; fi
   sleep 2
@@ -40,7 +41,14 @@ for look in light dark; do
       [ "$look" = light ] && { bash "$(dirname "$0")/android-call-page.sh" "$out" "$pkg" || failed=1; }
       continue
     fi
-    label="$look-$(echo "$tour" | tr -cd 'A-Za-z0-9')"
+    adb shell settings put system font_scale 1.0
+    adb shell wm size reset
+    adb shell wm density reset
+    case "$tour" in
+      *@big) tour="${tour%@big}"; adb shell settings put system font_scale 2.0; adb shell wm size 720x1280; adb shell wm density 320; big=big- ;;
+      *) big= ;;
+    esac
+    label="$big$look-$(echo "$tour" | tr -cd 'A-Za-z0-9')"
     adb shell am force-stop "$pkg"
     adb logcat -c
     adb shell "am start -W -a android.intent.action.VIEW -d 'agenteschat://$tour' $pkg" > /dev/null
@@ -57,11 +65,11 @@ for look in light dark; do
         if [ "$step" = done ]; then break; fi
         case "$step" in f-*) ;; *) sleep 1.5 ;; esac
         adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null 2>&1 || true
-        adb exec-out screencap -p > "$out/$label-$(printf '%02d' "$seen")-$step.png"
+        timeout 30 adb exec-out screencap -p > "$out/$label-$(printf '%02d' "$seen")-$step.png"
       else
         sleep 0.2
         if [ "$seen" = 0 ] && [ $((SECONDS - start)) -gt 40 ]; then
-          adb exec-out screencap -p > "$out/$label-00-silent.png"
+          timeout 30 adb exec-out screencap -p > "$out/$label-00-silent.png"
           adb logcat -d > "$out/$label-logcat.txt" 2>&1
           break
         fi

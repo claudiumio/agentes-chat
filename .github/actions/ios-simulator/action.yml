@@ -43,6 +43,8 @@ runs:
       shell: bash
       env:
         COMPARE: ${{ inputs.compare }}
+        EXPO_PUBLIC_PICTURES: "1"
+        APP_VARIANT: preview
       run: |
         entry=$(node -e "require('expo/scripts/resolveAppEntry')" "$PWD" ios absolute | tail -n 1)
         hermesc=$(ls ../../node_modules/.bun/hermes-compiler@*/node_modules/hermes-compiler/hermesc/osx-bin/hermesc | head -1)
