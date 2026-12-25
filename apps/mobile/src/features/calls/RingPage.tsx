@@ -7,8 +7,8 @@ import { SPACE } from "@/ui/rhythm";
 import { RING_FACE } from "../push-faces/ring-frames";
 import { RingingFace } from "./parts";
 
-/** Under this the caller's face gives its room to who calls and why. */
-const SHORT_PHONE = 600;
+/** Under this the caller's face gives its room to who calls and why, and to what an answered call asks. */
+const SHORT_PHONE = 700;
 
 /** The round controls of a wide screen stay together. */
 export const BUTTONS_WIDE = 420;

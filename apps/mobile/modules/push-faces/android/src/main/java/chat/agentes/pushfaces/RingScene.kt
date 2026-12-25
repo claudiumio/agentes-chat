@@ -269,7 +269,7 @@ internal class RingScene(
   private companion object {
     /** `RING_FACE` and `SHORT_PHONE` of the app's ring screen, and its `CHROME_MAX_SCALE`. */
     const val FACE = 120
-    const val SHORT_PHONE = 600
+    const val SHORT_PHONE = 700
     const val CHROME_MAX_SCALE = 1.3f
 
     /** `BUTTONS_WIDE` there: the buttons of a wide screen stay together. */

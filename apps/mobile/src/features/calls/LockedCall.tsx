@@ -119,6 +119,8 @@ function Call({ push, name = "", caller = "", agent = false, workspace }: Locked
   const does = floor && floor.id === caller && (floor.kind === "agent") === agent ? floor.does : null;
   const count = joined ? othersThanUs(mine, who) : 0;
   const place = [workspace, count ? t("call.people", { count }) : null].filter(Boolean).join(", ");
+  const asks = !over && (mine?.status === "lost" || asked || (connected && mine.micTrouble !== null));
+  const grows = asks ? CHROME_MAX_SCALE : undefined;
   const state =
     failed ??
     (over
@@ -140,19 +142,19 @@ function Call({ push, name = "", caller = "", agent = false, workspace }: Locked
           {/* Read out as they change, which the clock would be each second, and who speaks over their own voice. */}
           <View accessibilityLiveRegion="polite">
             {state ? (
-              <Text variant="callout" tone="muted" style={styles.centred}>
+              <Text variant="callout" tone="muted" maxFontSizeMultiplier={grows} style={styles.centred}>
                 {state}
               </Text>
             ) : null}
           </View>
           {state ? null : (
-            <Text variant="callout" tone="muted" style={[styles.centred, styles.figures]}>
+            <Text variant="callout" tone="muted" maxFontSizeMultiplier={grows} style={[styles.centred, styles.figures]}>
               {does ? t(`mobile.phoneCall.${does}`, { name }) : <Clock from={startedAt} />}
             </Text>
           )}
         </View>
         {place && !over ? (
-          <Text variant="subhead" tone="muted" style={styles.centred}>
+          <Text variant="subhead" tone="muted" maxFontSizeMultiplier={grows} style={styles.centred}>
             {place}
           </Text>
         ) : null}
