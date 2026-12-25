@@ -29,9 +29,8 @@ row() {
 # notification `under` it. Its clock ticks every second and uiautomator reads only a screen that holds still, so
 # Android's own red button is found in the picture, the others from there. Before Android 12, whose notification has no
 # such button, what each press sends is sent.
-press() {
-  # shellcheck disable=SC2046
-  set -- "$1" $(adb exec-out screencap | python3 -c '
+red() {
+  adb exec-out screencap | python3 -c '
 import struct, sys
 d = sys.stdin.buffer.read()
 w, h = struct.unpack("<II", d[:8])
@@ -44,8 +43,13 @@ for y in range(0, h, 6):
             red.append((x, y))
 if len(red) > 100:
     print(sum(x for x, _ in red) // len(red), sum(y for _, y in red) // len(red), w)
-')
-  if [ $# -lt 4 ]; then
+'
+}
+press() {
+  at=$(red)
+  # Folded on the locked phone: the shade there has it open.
+  [ -n "$at" ] || { shade; at=$(red); }
+  if [ -z "$at" ]; then
     echo "no red button on screen for \"$1\"" >> "$said"
     case "$1" in
       hangup) adb shell am start-service -n "$pkg/chat.agentes.callservice.CallService" -a onHangUp -d "agenteschat://call/$call" ;;
@@ -55,6 +59,8 @@ if len(red) > 100:
     adb shell cmd statusbar collapse
     return
   fi
+  # shellcheck disable=SC2086
+  set -- "$1" $at
   case "$1" in
     hangup) adb shell input tap "$2" "$3" ;;
     mute) adb shell input tap $(($4 - $2)) "$3" ;;
@@ -65,7 +71,7 @@ if len(red) > 100:
 # The app from nothing, in Northwind, joining the call by its link.
 join() {
   adb logcat -d -v time '*:W' ReactNativeJS:V >> "$out/calls-log.txt" 2>&1 || true
-  call="north.$launch.$1"
+  call="north_${launch}_$1"
   adb shell am force-stop "$pkg"
   adb logcat -c
   open "link?org=$north&to=/"
@@ -74,7 +80,7 @@ join() {
   sleep 12
   if [ "$(beats)" = 0 ]; then
     echo "not in the call $1" >> "$said"
-    shot "not-in-$(echo "$1" | tr . -)"
+    shot "not-in-$1"
   fi
 }
 # The beats of so many seconds from now.
@@ -96,7 +102,7 @@ adb root > /dev/null 2>&1
 adb wait-for-device
 
 # It goes on away from the app, with nobody touching the phone, until it asks whether they are still there.
-join ada.rings
+join ada_rings
 shot joined
 row 'joined: the ongoing notification' "$(service)" -ge 1
 row 'joined: the microphone open' "$(recording)" -ge 1
@@ -130,15 +136,18 @@ row 'Still here? pressed: its call on screen' "$(reads)" -gt "$was"
 row 'and still in the call 70 s later: beats' "$(beats_in 70)" -ge 5
 
 # The app swiped away.
-join ada.rings
+join ada_rings
 pid=$(adb shell pidof "$pkg")
 tasks() { adb shell dumpsys activity recents | grep -c "A=.*:$pkg" || true; }
-key 187
-# The first touch may only put a tip of the system's away.
+# The first touch may only put a tip of the system's away, or open the app again.
 for _ in 1 2 3 4; do
+  key 3
+  sleep 1
+  key 187
+  sleep 2
+  adb shell input swipe 540 1300 540 100 120
   sleep 2
   [ "$(tasks)" = 0 ] && break
-  adb shell input swipe 540 1300 540 100 120
 done
 shot swiped
 key 3
@@ -153,14 +162,14 @@ shot swiped-back
 row 'its notification pressed: the call on screen' "$(reads)" -gt "$was"
 
 # The other side ends it while the app is away.
-join ada.rings.ends30
+join ada_rings_ends30
 key 3
 sleep 30
 row 'ended by the other side, away: no notification' "$(service)" -eq 0
 row 'ended by the other side, away: the microphone closed' "$(recording)" -eq 0
 
 # Another workspace on screen.
-join ada.rings
+join ada_rings
 open "link?org=$acme&to=/"
 sleep 6
 shot elsewhere
@@ -188,11 +197,11 @@ sleep 3
 key 224
 sleep 2
 shot locked
-adb shell dumpsys notification --noredact > "$out/calls-notices.txt"
-adb shell settings list secure | grep -i lock >> "$out/calls-notices.txt"
 row 'locked: still in the call' "$(service)" -ge 1
 press hangup
-sleep 4
+sleep 1
+shot locked-hung-up
+sleep 3
 row 'hung up on the locked phone: the server told' "$(lines leave | wc -l | tr -d ' ')" -eq 1
 row 'hung up on the locked phone: no notification' "$(service)" -eq 0
 adb shell locksettings clear --old 1234 > /dev/null
@@ -200,7 +209,7 @@ adb shell settings put secure lock_screen_allow_private_notifications 1
 adb shell wm dismiss-keyguard
 
 # It never comes back: two minutes of trying, one more for the person, then it ends and says so.
-join ada.rings.lost20
+join ada_rings_lost20
 key 3
 sleep 230
 row "couldn't reconnect, away: ended" "$(service)" -eq 0

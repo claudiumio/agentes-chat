@@ -8,7 +8,7 @@ import { DM_ADA_ID, NORTH_ID } from "./worlds";
  * Calls of the made-up workspace: the server's calls routes and its media server, answered inside the app. The media is
  * a second peer connection here, so the app's own room, timers, sound session and Android service run as in any call.
  *
- * A call's id is its script, words with dots between: its workspace (`acme`, `north`), its conversation's id, then
+ * A call's id is its script, words with `_` between: its workspace (`acme`, `north`), its conversation's id, then
  * `ada` and `joao` (who is in it), `rings` (it rings me: its link with `?answer=1` joins it), `thinks` (Ada, all the
  * time), `ends20` (it ends 20 s after I came in) and `lost20` (from then on nothing answers). Each request is one line
  * of the log: `[call] <what> <ms since I came in> <place it was sent as>`.
@@ -26,7 +26,7 @@ interface Live {
 }
 const lives = new Map<string, Live>();
 
-const wordsOf = (callId: string) => callId.split(".").slice(2);
+const wordsOf = (callId: string) => callId.split("_").slice(2);
 /** The number after a word (`ends20`), in ms; null without the word. */
 const after = (callId: string, word: string) => {
   const said = wordsOf(callId).find((w) => new RegExp(`^${word}\\d+$`).test(w));
@@ -48,7 +48,7 @@ const others = (callId: string) =>
 
 function viewOf(callId: string): CallView {
   const live = liveOf(callId);
-  const channelId = callId.split(".")[1] ?? "";
+  const channelId = callId.split("_")[1] ?? "";
   const joinedAt = live.startedAt;
   return {
     id: callId,
@@ -73,7 +73,7 @@ function viewOf(callId: string): CallView {
 
 /** Told on every live connection of the call's workspace, as the server does: `scope` me, or whoever reads the channel. */
 function tell(callId: string, event: { type: string; [key: string]: unknown }, to: { channelId: string } | "me") {
-  const org = ORGS[callId.split(".")[0] ?? ""] ?? "";
+  const org = ORGS[callId.split("_")[0] ?? ""] ?? "";
   for (const socket of current().sockets.sockets)
     if (!socket.closed && socket.url.includes(org))
       socket.push({ type: "event", ...(to === "me" ? { scope: "user" } : to), event });
@@ -178,7 +178,7 @@ export async function callAnswer(input: string, init: RequestInit = {}, place = 
   const [, org = "", rest = ""] = /^\/api\/app\/organizations\/([^/]+)\/(.+)$/.exec(path) ?? [];
   const starts = /^channels\/([^/]+)\/call$/.exec(rest)?.[1];
   if (starts) {
-    const id = `${org === NORTH_ID ? "north" : "acme"}.${starts}.${starts === DM_ADA_ID ? "ada" : "ada.joao"}`;
+    const id = `${org === NORTH_ID ? "north" : "acme"}_${starts}_${starts === DM_ADA_ID ? "ada" : "ada_joao"}`;
     lives.delete(id);
     return json({ call: viewOf(id), join: join() });
   }
@@ -192,7 +192,7 @@ export async function callAnswer(input: string, init: RequestInit = {}, place = 
   if (req?.op === "open" || step === "token") live.joinedAt = Date.now();
   console.log(`[call] ${req?.op ?? step} ${Date.now() - live.joinedAt} ${place}`);
   // Another workspace has no such call: asked there, the log says so too.
-  if (ORGS[callId.split(".")[0] ?? ""] !== org) {
+  if (ORGS[callId.split("_")[0] ?? ""] !== org) {
     console.log(`[call] astray ${step}`);
     return refuse(404, "call.not_found");
   }
