@@ -26,6 +26,7 @@ import { Lightbox } from "@/features/lightbox/Lightbox";
 import { noteWorkspaceOnScreen } from "@/features/links/on-screen";
 import { LiveActivityWork } from "@/features/live-activity/LiveActivityWork";
 import { NEW_SHEET_DETENTS } from "@/features/new/sheet";
+import { CallTour } from "@/features/preview/CallTour";
 import { PushFacesWork } from "@/features/push-faces/PushFacesWork";
 import { ShareInbox } from "@/features/share/ShareInbox";
 import { useConnection, useRememberAgentLooks } from "@/features/shared/hooks";
@@ -81,6 +82,7 @@ export default function AppLayout() {
       <AppWork />
       <ArrivalWork />
       <CallerRing />
+      <CallTour />
       <OngoingCallNotice />
       <ControlTakenOver />
       {/* A message held still, lifted over the conversation with its reactions and its actions (ADR 0310). */}

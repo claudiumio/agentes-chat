@@ -52,6 +52,13 @@ export function current(): Built {
   // gestures and scripted walks independent.
   const interactive = measuring && !tour;
   if (interactive || tour === DM_ADA_ID) timingDm(state);
+  for (const [i, name] of ["Beatriz Nogueira de Almeida", "Tom", "Yuki Tanaka"].entries())
+    state.members.push({
+      ...(state.members[1] as (typeof state.members)[number]),
+      userId: `u-p${i + 1}`,
+      name,
+      email: `p${i + 1}@example.com`,
+    });
   if (state.me) state.me.user = { ...state.me.user, locale: "en", localeAuto: false };
   const api = createFakeApi(state);
   englishAnswers(api);
@@ -63,6 +70,7 @@ export function current(): Built {
     void demoAttachment(api);
     void demoGallery(api);
   }
+  (globalThis as any).trialState = state;
   const sockets = fakeSockets({ live: fakeLiveOf.get(api)?.server });
   built = { user: state.me?.user ?? null, api, sockets, ids: idsOf(firstFile(api)) };
   return built;
