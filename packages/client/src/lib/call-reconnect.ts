@@ -9,7 +9,7 @@ import type { SoundName } from "./sounds";
  */
 
 /** How long a dropped call keeps trying before it asks the person, as most call apps do. */
-export const RECONNECT_LIMIT_MS = 14_000;
+export const RECONNECT_LIMIT_MS = 120_000;
 
 /** The waits before each of our own rejoins: quick at first, then every 15 s until the limit. */
 export const REJOIN_BACKOFF_MS = [1_000, 2_000, 4_000, 8_000, 15_000] as const;

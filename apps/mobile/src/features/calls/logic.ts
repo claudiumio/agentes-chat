@@ -36,7 +36,7 @@ import type {
  */
 
 /** A lone person silent this long sees "Still here?" with a soft sound. */
-export const IDLE_PROMPT_MS = 30_000;
+export const IDLE_PROMPT_MS = 4 * 60_000;
 /** The kind of the notification that asks it with the app away. */
 export const STILL_HERE_KIND = "call_still_here";
 /** And leaves the call at this. The server ends it soon after on its own. */

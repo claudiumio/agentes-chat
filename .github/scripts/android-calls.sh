@@ -292,7 +292,7 @@ sleep 1
 adb shell input text 1234
 key 66
 sleep 3
-row 'unlocked: 3 s later the app itself in front' "$(top | grep -c MainActivity)" -eq 1
+row 'unlocked: 3 s later the app itself in front' "$(top | grep "$pkg/" | grep -vc LockedCall)" -eq 1
 sleep 5
 shot answered-app
 row 'joined once' "$(lines open | wc -l | tr -d ' ')" -eq 1

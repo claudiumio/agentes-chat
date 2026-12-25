@@ -203,13 +203,6 @@ export async function callAnswer(input: string, init: RequestInit = {}, place = 
   const [, name = "", step = "get"] = /^calls\/([^/]+)(?:\/(.+))?$/.exec(rest) ?? [];
   if (!name) return null;
   const callId = decodeURIComponent(name);
-  const lang = wordsOf(callId).find((w) => w === "pt" || w === "de" || w === "en");
-  if (lang && step === "get") {
-    const { setLocale } = require("@/providers/i18n") as typeof import("@/providers/i18n");
-    setLocale(lang === "pt" ? "pt-BR" : lang);
-  }
-  const slow = after(callId, "slow");
-  if (slow !== null && step === "token") await new Promise((r) => setTimeout(r, slow));
   const live = liveOf(callId);
   const req = step === "media/steps" ? (JSON.parse(String(init.body)) as MediaRequest) : null;
   if (req?.op === "open" || step === "token") live.joinedAt = Date.now();
