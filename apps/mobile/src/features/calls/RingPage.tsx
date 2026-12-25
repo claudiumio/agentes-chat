@@ -10,6 +10,9 @@ import { RingingFace } from "./parts";
 /** Under this the caller's face gives its room to who calls and why. */
 const SHORT_PHONE = 600;
 
+/** The round controls of a wide screen stay together. */
+export const BUTTONS_WIDE = 420;
+
 /**
  * Where a call rings: the caller standing in their sky (an agent's in its own color), the rings going out from their
  * face, who and where under it (`children`), Decline and Answer at the foot. An Android phone whose app is closed
@@ -63,5 +66,12 @@ const styles = StyleSheet.create({
   page: { flex: 1 },
   words: { flexGrow: 1, alignItems: "center", justifyContent: "center", gap: SPACE[4], padding: SPACE[6] },
   face: { marginVertical: SPACE[4] },
-  actions: { flexDirection: "row", justifyContent: "space-around", paddingBottom: SPACE[8] },
+  actions: {
+    flexDirection: "row",
+    justifyContent: "space-around",
+    alignSelf: "center",
+    width: "100%",
+    maxWidth: BUTTONS_WIDE,
+    paddingBottom: SPACE[8],
+  },
 });
