@@ -15,7 +15,7 @@ import { join, relative, resolve } from "node:path";
 
 const CASE = process.argv[2] ?? "";
 const mac = process.platform === "darwin";
-const suffix = mac ? "_universal.app.tar.gz" : "_x64-setup.exe";
+const suffix = mac ? "_universal.app.tar.gz" : process.env.SUFFIX?.startsWith("arm64") ? "_arm64-setup.exe" : "_x64-setup.exe";
 const versionIn = (dir: string) => readdirSync(dir).find((f) => f.endsWith(suffix))?.split("_")[1] ?? "";
 const OLD_FILE = versionIn("builds/old");
 const NEW = versionIn("builds/new");
@@ -1072,6 +1072,11 @@ const cases: Record<string, () => Promise<void>> = {
   earlier: byPerson,
   // Windows: how a notification can be seen on this machine.
   async toasts() {
+    const shell = () => ps(`"$((Get-CimInstance Win32_OperatingSystem).Caption) $([Environment]::OSVersion.Version)"; Get-Process ShellExperienceHost, StartMenuExperienceHost, explorer, sihost, ShellHost -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Name) session $($_.SessionId)" }; Get-Service Wpn* | ForEach-Object { "$($_.Name) $($_.Status)" }; Get-AppxPackage *ShellExperienceHost* | ForEach-Object { "$($_.PackageFullName) $($_.Status)" }`);
+    log(`the shell: ${(await shell()).replaceAll(/\r?\n/g, "; ")}`);
+    log(`its host started: ${await ps("Start-Process 'shell:AppsFolder\\Microsoft.Windows.ShellExperienceHost_cw5n1h2txyewy!App'")}`);
+    await sleep(8000);
+    log(`the shell: ${(await shell()).replaceAll(/\r?\n/g, "; ")}`);
     openByHand();
     await until("the first opening", 90_000, () => beats.length > 0);
     await sleep(10_000);

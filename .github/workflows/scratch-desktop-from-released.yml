@@ -26,14 +26,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        system: [windows]
+        system: [windows, windows-arm]
         case: [toasts]
     name: ${{ matrix.system }} ${{ matrix.case }}
-    runs-on: ${{ matrix.system == 'macos' && 'macos-15' || matrix.system == 'macos-intel' && 'macos-15-intel' || 'windows-latest' }}
+    runs-on: ${{ matrix.system == 'macos' && 'macos-15' || matrix.system == 'macos-intel' && 'macos-15-intel' || matrix.system == 'windows-arm' && 'windows-11-arm' || 'windows-latest' }}
     timeout-minutes: 60
     env:
       OLD_FILE: ${{ matrix.case == 'earlier' && '0.9.26' || '0.9.27' }}
-      SUFFIX: ${{ startsWith(matrix.system, 'macos') && 'universal.app.tar.gz' || 'x64-setup.exe' }}
+      SUFFIX: ${{ startsWith(matrix.system, 'macos') && 'universal.app.tar.gz' || matrix.system == 'windows-arm' && 'arm64-setup.exe' || 'x64-setup.exe' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -53,7 +53,7 @@ jobs:
       - name: The new version, the build's
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: ${{ startsWith(matrix.system, 'macos') && 'desktop-macos' || 'desktop-windows-x64' }}
+          name: ${{ startsWith(matrix.system, 'macos') && 'desktop-macos' || matrix.system == 'windows-arm' && 'desktop-windows-arm64' || 'desktop-windows-x64' }}
           path: builds/new
           run-id: ${{ env.NEW_RUN }}
           github-token: ${{ github.token }}
