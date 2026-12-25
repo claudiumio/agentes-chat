@@ -42,6 +42,7 @@ tap() {
     sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/')
   set -- "$1" $at
   if [ $# -lt 5 ]; then echo "no \"$1\" to press" >> "$said"; usual "$1"; return; fi
+  echo "tap $1: $at" >> "$said"
   adb shell input tap $((($2 + $4) / 2)) $((($3 + $5) / 2))
 }
 lock() {
@@ -65,187 +66,49 @@ adb shell cmd audio set-ringer-mode NORMAL > /dev/null 2>&1 || true
 # The look before this one left it withheld.
 adb shell appops set --uid "$pkg" USE_FULL_SCREEN_INTENT allow > /dev/null 2>&1 || true
 
-# In use, the app closed: a banner that rings, a volume key, then answered elsewhere.
-link 'start?after=6&name=Ana%20Lima'
-sleep 3
-key 3
-sleep 6
-shot banner
-key 25
-sleep 3
-shot silenced
-adb shell cmd statusbar expand-notifications
-sleep 2
-shot silenced-shade
-adb shell cmd statusbar collapse
-link 'over?after=1'
-sleep 3
-shot over
 
-# A phone call answered meanwhile silences it.
-adb shell am force-stop "$pkg"
-closed 'start?after=2&name=Ana%20Lima'
-sleep 6
-shot before-phone-call
-adb emu gsm call 5550100 > /dev/null
-sleep 3
-key 5
-sleep 8
-shot phone-call
-adb shell dumpsys activity processes "$pkg" | grep -oE "hasShownUi=[a-z]+|isFrozen=[a-z]+|adjType=[a-z-]+" >> "$said"
-key 6
-sleep 4
-key 3
-sleep 2
-link 'over?after=1'
-sleep 3
-
-# Two at once: the second one sounds once the first is over.
-link 'start?after=1&name=Ana%20Lima'
-sleep 3
-link 'start?after=1&name=Ada&kind=agent'
-sleep 3
-adb shell cmd statusbar expand-notifications
-sleep 2
-shot two
-tap Decline
-sleep 2
-shot one-left
-adb shell cmd statusbar collapse
-link 'over?after=1'
-sleep 3
-adb shell am force-stop "$pkg"
-
-# Locked with a PIN, the app closed: in full over the lock screen, a volume key, then missed.
+[ "$look" = dark ] && exit 0
+adb shell setprop log.tag.InputDispatcher V
 adb shell settings put secure lock_screen_lock_after_timeout 0
 adb shell locksettings set-pin 1234 > /dev/null
-link 'start?after=6&name=Ana%20Lima'
-lock
-sleep 8
-shot locked
-key 25
-sleep 2
-shot locked-silenced
-link 'miss?after=1'
-sleep 4
-shot locked-missed
-unlock
-adb shell am force-stop "$pkg"
-
-# An agent, looking around as time goes by, then still with animations removed, and a person with a photo.
-link 'start?after=6&name=Ada&kind=agent'
-lock
-sleep 8
-timeout 4 adb shell uiautomator events >> "$said" 2>&1
-for i in 1 2 3 4; do
-  shot "locked-agent-$i"
-  sleep 0.7
-done
-link 'over?after=1'
-sleep 3
-unlock
-adb shell am force-stop "$pkg"
+look_at() {
+  { adb shell dumpsys input | grep -E "FocusedWindows|FocusedApplications|name=.*(Ring|Locked|Shade|StatusBar|Pointer)|touchable|RecentQueue|TouchStates|obscur" | cut -c1-260 | head -60
+    adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp|mInputMethodTarget|Occluded|occluded" | head -20
+    adb shell dumpsys gfxinfo "$pkg" | sed -n 1,30p; } >> "$out/$1.txt" 2>&1
+  adb shell dumpsys activity top > "$out/$1-top.txt" 2>&1
+  adb exec-out cat /sdcard/w.xml > "$out/$1.xml"
+}
 adb shell settings put global transition_animation_scale 0
 link 'start?after=6&name=Ada&kind=agent'
 lock
 sleep 8
-shot locked-agent-still
-link 'over?after=1'
+tap Decline
 sleep 3
+shot still-declined
+look_at still
 unlock
 adb shell settings put global transition_animation_scale 1
 adb shell am force-stop "$pkg"
-link 'start?after=6&name=Ana%20Lima&id=preview-agent'
-lock
-sleep 8
-shot locked-photo
-link 'over?after=1'
-sleep 3
-unlock
-adb shell am force-stop "$pkg"
-
-# The longest name in the largest text on a small phone, then the call answered there.
-adb shell wm size 720x1280
-adb shell wm density 320
-adb shell settings put system font_scale 2.0
-link 'start?after=6&name=Maximiliana%20Fernandes%20de%20Albuquerque%20Cavalcanti%20de%20Vasconcelos%20e%20Souza&workspace=Northwind%20Trading%20Company'
-lock
-sleep 8
-shot small-large-text
-tap Answer
-sleep 4
-shot small-large-text-answered
-sleep 8
-adb shell settings put system font_scale 1.0
-adb shell wm density reset
-adb shell wm size reset
-unlock
-adb shell am force-stop "$pkg"
-
-# Answered there: no server to join, so the call says so and the lock screen comes back by itself.
-link 'start?after=6&name=Maximiliana%20Fernandes%20de%20Albuquerque%20Cavalcanti'
-lock
-sleep 8
-shot locked-long-name
-tap Answer
-for i in 1 2 3 4 5 6; do
-  sleep 1.5
-  shot "answered-$i"
-done
-sleep 6
-shot answered-gone
-unlock
-
-# The same with the app open behind the lock, which must not come up, nor hear that it is in front.
-adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
-sleep 12
 link 'start?after=6&name=Ada&kind=agent'
-sleep 1
 lock
 sleep 8
-shot locked-agent
 tap Answer
-sleep 2.5
-shot answered-app-behind
-key 4
-sleep 2
-shot answered-back
-sleep 5
+for i in 1 2 3 4; do sleep 1; shot "answered-$i"; done
+look_at moving
+usual Answer
+sleep 4
+shot usual
 unlock
-shot unlocking
-# The app behind is there as it was left.
-sleep 6
-shot unlocked
-
-# Declined there.
 adb shell am force-stop "$pkg"
 link 'start?after=6&name=Ana%20Lima'
 lock
 sleep 8
-tap Decline
-sleep 2
-shot declined
-unlock
-
-# Full screen withheld: a banner, over the lock screen a line.
-adb shell appops set --uid "$pkg" USE_FULL_SCREEN_INTENT deny
-link 'start?after=6&name=Ana%20Lima'
+key 61
+key 61
+key 66
 sleep 3
-key 3
-sleep 6
-shot withheld
-link 'over?after=1'
-sleep 3
-link 'start?after=6&name=Ana%20Lima'
-lock
-sleep 8
-key 224
-sleep 1
-shot withheld-locked
+shot keys
 unlock
-adb shell am force-stop "$pkg"
-adb shell locksettings clear --old 1234 > /dev/null
-# Left withheld: Notifications then has its row for it (`preview/kit?page=me&v=notices`).
-adb logcat -d -v time '*:W' ReactNativeJS:V > "$out/$look-rings-log.txt" 2>&1 || true
+adb logcat -d -v time '*:W' InputDispatcher:V ReactNativeJS:V ActivityTaskManager:I InputReader:I > "$out/$look-rings-log.txt" 2>&1 || true
 adb logcat -b crash -d > "$out/$look-rings-crash.txt" 2>&1 || true
 exit 0
