@@ -222,6 +222,38 @@ shot locked-hung-up
 sleep 3
 row 'hung up on the locked phone: the server told' "$(lines leave | wc -l | tr -d ' ')" -eq 1
 row 'hung up on the locked phone: no notification' "$(service)" -eq 0
+
+# Answered on the locked phone with the app closed, then opened from its notification.
+adb shell am force-stop "$pkg"
+adb logcat -c
+call="north_${launch}_ada_rings"
+adb shell "am start -a android.intent.action.VIEW -d 'agentesring://start?after=6&name=Ada&kind=agent&org=$north&call=$call'" > /dev/null
+sleep 2
+key 223
+sleep 9
+shot answer
+adb shell "rm -f /sdcard/w.xml; uiautomator dump /sdcard/w.xml" > /dev/null 2>&1
+at=$(adb exec-out cat /sdcard/w.xml | tr '>' '\n' | grep 'clickable="true"' | grep -E '(text|content-desc)="Answer"' | head -1 |
+  sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/')
+# shellcheck disable=SC2086
+set -- $at
+if [ $# = 4 ]; then adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2)); else echo "no Answer to press" >> "$said"; fi
+sleep 20
+shot answered
+row 'answered on the locked phone, 60 s: beats' "$(beats_in 60)" -ge 5
+key 224
+adb shell wm dismiss-keyguard
+sleep 1
+adb shell input text 1234
+key 66
+sleep 3
+shade
+was=$(reads)
+press body
+sleep 8
+shot answered-app
+row 'unlocked, its notification pressed: the call on screen' "$(reads)" -gt "$was"
+row 'answered once' "$(lines open | wc -l | tr -d ' ')" -eq 1
 adb shell locksettings clear --old 1234 > /dev/null
 adb shell settings put secure lock_screen_allow_private_notifications 1
 adb shell wm dismiss-keyguard
