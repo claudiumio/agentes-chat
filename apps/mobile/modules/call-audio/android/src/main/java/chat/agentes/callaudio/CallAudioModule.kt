@@ -110,7 +110,7 @@ class CallAudioModule : Module() {
     // with the ear then, wherever the call was: the last word holds until the mode is the call's again. The listener
     // says it: `getMode` answers as if it were taken back in any moment of silence.
     var calling = true
-    val tell = Runnable { if (calling) sendEvent("onSound", sound()) }
+    val tell = Runnable { android.util.Log.i("CallAudioTrial", "calling $calling mode ${audio.mode} ${sound()["now"]}"); if (calling) sendEvent("onSound", sound()) }
     // The library chooses the new output only after it heard the same news.
     val soon = {
       main.removeCallbacks(tell)
