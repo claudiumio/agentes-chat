@@ -47,8 +47,8 @@ if len(red) > 100:
 }
 press() {
   at=$(red)
-  # Folded on the locked phone: pulled open there, or in its shade.
-  [ -n "$at" ] || { adb shell input swipe 540 700 540 1200 300; sleep 2; at=$(red); }
+  # Folded on the locked phone: its arrow opens it there, or the shade.
+  [ -n "$at" ] || { adb shell input tap 964 710; sleep 2; at=$(red); }
   [ -n "$at" ] || { shade; at=$(red); }
   if [ -z "$at" ]; then
     echo "no red button on screen for \"$1\"" >> "$said"
@@ -74,6 +74,8 @@ join() {
   adb logcat -d -v time '*:W' ReactNativeJS:V >> "$out/calls-log.txt" 2>&1 || true
   call="north_${launch}_$1"
   adb shell am force-stop "$pkg"
+  key 224
+  adb shell wm dismiss-keyguard
   adb logcat -c
   open "link?org=$north&to=/"
   sleep 15
