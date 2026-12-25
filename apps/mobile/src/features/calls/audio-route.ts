@@ -160,3 +160,4 @@ export async function stopCallAudioSession() {
   unwatch = null;
   await library().AudioSession.stopAudioSession();
 }
+export const __fake = (next: Sound) => setSound(next);
