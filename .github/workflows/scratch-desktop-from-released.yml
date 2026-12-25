@@ -1,0 +1,91 @@
+name: Scratch desktop from released
+
+# A test, on this branch only: the released desktop app updating itself to a build this repository made and published
+# nowhere. The test machine alone answers for the update server's name (hosts file, a certificate made in the job and
+# trusted there only). Nothing is released and no secret is read.
+on:
+  push:
+    branches: [test/desktop-from-0927]
+
+permissions:
+  contents: read
+  # The build's artifacts.
+  actions: read
+
+concurrency:
+  group: scratch-desktop-from-released
+  cancel-in-progress: true
+
+env:
+  # The Desktop run whose bundles are the new version.
+  NEW_RUN: "51816391458"
+  RELEASES: https://github.com/agentes-chat/agentes-chat/releases/download
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [macos, macos-intel, windows]
+        case: [person]
+        include:
+          - { system: macos, case: said-no }
+    name: ${{ matrix.system }} ${{ matrix.case }}
+    runs-on: ${{ matrix.system == 'macos' && 'macos-15' || matrix.system == 'macos-intel' && 'macos-15-intel' || 'windows-latest' }}
+    timeout-minutes: 60
+    env:
+      OLD_FILE: ${{ matrix.case == 'earlier' && '0.9.26' || '0.9.27' }}
+      SUFFIX: ${{ startsWith(matrix.system, 'macos') && 'universal.app.tar.gz' || 'x64-setup.exe' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: apps/desktop/scripts/scratch-from-released
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+
+      - name: The released version
+        shell: bash
+        run: |
+          mkdir -p builds/old builds/new
+          for file in "agentes_${OLD_FILE}_$SUFFIX" "agentes_${OLD_FILE}_$SUFFIX.sig"; do
+            curl -fsSL --retry 3 -o "builds/old/$file" "$RELEASES/desktop-v$OLD_FILE/$file"
+          done
+
+      - name: The new version, the build's
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ${{ startsWith(matrix.system, 'macos') && 'desktop-macos' || 'desktop-windows-x64' }}
+          path: builds/new
+          run-id: ${{ env.NEW_RUN }}
+          github-token: ${{ github.token }}
+
+      - name: A certificate for this machine alone
+        shell: bash
+        run: |
+          mkdir tls && cd tls
+          printf '%s\n' '[req]' 'distinguished_name=dn' 'prompt=no' '[dn]' 'CN=Scratch test root' \
+            '[ca]' 'basicConstraints=critical,CA:TRUE' 'keyUsage=critical,keyCertSign,cRLSign' 'subjectKeyIdentifier=hash' > ca.cnf
+          printf '%s\n' '[req]' 'distinguished_name=dn' 'prompt=no' '[dn]' 'CN=app.agentes.chat' > leaf.cnf
+          printf '%s\n' 'basicConstraints=critical,CA:FALSE' 'keyUsage=critical,digitalSignature,keyEncipherment' \
+            'extendedKeyUsage=serverAuth' 'subjectAltName=DNS:app.agentes.chat' > leaf.ext
+          openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 30 -config ca.cnf -extensions ca -keyout ca.key -out ca.pem
+          openssl req -newkey rsa:2048 -nodes -sha256 -config leaf.cnf -keyout key.pem -out leaf.csr
+          openssl x509 -req -in leaf.csr -CA ca.pem -CAkey ca.key -CAcreateserial -sha256 -days 30 -extfile leaf.ext -out cert.pem
+          rm ca.key
+          openssl x509 -in cert.pem -noout -subject -issuer
+
+      - name: Test
+        shell: bash
+        run: |
+          git log -1 --format='scripts at %h'
+          ls -l builds/old builds/new
+          bun apps/desktop/scripts/scratch-from-released/run.ts ${{ matrix.case }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: seen-${{ matrix.system }}-${{ matrix.case }}
+          path: seen/*
+          overwrite: true
+          if-no-files-found: ignore
+          retention-days: 3
