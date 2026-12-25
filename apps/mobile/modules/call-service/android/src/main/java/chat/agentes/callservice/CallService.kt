@@ -78,6 +78,8 @@ class CallService : Service() {
       .setSmallIcon(smallIcon())
       .setOngoing(true)
       .setCategory(NotificationCompat.CATEGORY_CALL)
+      // A group of its own: Android folds an app's ungrouped ones into one line, and Hang up with them.
+      .setGroup(CHANNEL)
       // The status bar's call chip counts from here too, and has no clock at 0. The card's own has to be turned off:
       // Android 16 counts a 0 from when this was posted.
       .setWhen(since)
