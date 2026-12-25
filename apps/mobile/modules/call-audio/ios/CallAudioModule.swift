@@ -92,6 +92,11 @@ public class CallAudioModule: Module {
     picker.isHidden = true
     picker.frame = CGRect(x: window.bounds.midX, y: window.bounds.maxY - 120, width: 1, height: 1)
     window.addSubview(picker)
+    let kinds = picker.subviews.map { String(describing: type(of: $0)) }.joined(separator: ",")
+    DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
+      let up = window.rootViewController?.presentedViewController.map { String(describing: type(of: $0)) } ?? "none"
+      self.sendEvent("onSound", ["outputs": [["kind": "picker", "name": "\(kinds) | \(up)"]], "now": "speaker"])
+    }
     for case let button as UIButton in picker.subviews {
       button.sendActions(for: .touchUpInside)
     }
