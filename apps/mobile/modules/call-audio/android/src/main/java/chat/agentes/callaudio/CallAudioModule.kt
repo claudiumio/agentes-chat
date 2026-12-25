@@ -108,7 +108,7 @@ class CallAudioModule : Module() {
     val audio = audio
     // Android takes the call's mode back after some seconds with nothing played or recorded, and from version 12 answers
     // with the ear then, wherever the call was: the last word holds until the mode is the call's again.
-    val tell = Runnable { if (audio.mode == AudioManager.MODE_IN_COMMUNICATION) sendEvent("onSound", sound()) }
+    val tell = Runnable { android.util.Log.i("CallAudioTrial", "mode ${audio.mode} ${sound()["now"]}"); if (audio.mode == AudioManager.MODE_IN_COMMUNICATION) sendEvent("onSound", sound()) }
     // The library chooses the new output only after it heard the same news.
     val soon = {
       main.removeCallbacks(tell)
