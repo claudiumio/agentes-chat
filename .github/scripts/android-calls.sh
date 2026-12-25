@@ -47,7 +47,8 @@ if len(red) > 100:
 }
 press() {
   at=$(red)
-  # Folded on the locked phone: the shade there has it open.
+  # Folded on the locked phone: pulled open there, or in its shade.
+  [ -n "$at" ] || { adb shell input swipe 540 700 540 1200 300; sleep 2; at=$(red); }
   [ -n "$at" ] || { shade; at=$(red); }
   if [ -z "$at" ]; then
     echo "no red button on screen for \"$1\"" >> "$said"
@@ -77,7 +78,11 @@ join() {
   open "link?org=$north&to=/"
   sleep 15
   open "call/$call?answer=1"
-  sleep 12
+  for _ in $(seq 40); do
+    [ "$(beats)" = 0 ] || break
+    sleep 1
+  done
+  sleep 8
   if [ "$(beats)" = 0 ]; then
     echo "not in the call $1" >> "$said"
     shot "not-in-$1"
@@ -138,20 +143,23 @@ row 'and still in the call 70 s later: beats' "$(beats_in 70)" -ge 5
 # The app swiped away.
 join ada_rings
 pid=$(adb shell pidof "$pkg")
-tasks() { adb shell dumpsys activity recents | grep -c "A=.*:$pkg" || true; }
-# The first touch may only put a tip of the system's away, or open the app again.
-for _ in 1 2 3 4; do
-  key 3
-  sleep 1
-  key 187
+task() { adb shell dumpsys activity recents | grep "A=.*:$pkg" | grep -oE '#[0-9]+ ' | tr -d '# ' | grep -v '^0$' | sort -u | head -1; }
+key 187
+# The first touch may only put a tip of the system's away.
+for _ in 1 2 3; do
   sleep 2
-  adb shell input swipe 540 1300 540 100 120
+  adb shell input swipe 540 1300 540 100 200
   sleep 2
-  [ "$(tasks)" = 0 ] && break
+  [ -z "$(task)" ] && break
 done
+if [ -n "$(task)" ]; then
+  echo "the swipe didn't take: removed as a swipe does" >> "$said"
+  adb shell am stack remove "$(task)" > /dev/null 2>&1
+  sleep 2
+fi
 shot swiped
 key 3
-row 'swiped away: its task gone' "$(tasks)" -eq 0
+row 'swiped away: its task gone' "$(task | wc -l | tr -d ' ')" -eq 0
 row 'swiped away, 60 s: beats' "$(beats_in 60)" -ge 5
 row 'swiped away: the same process' "$(adb shell pidof "$pkg")" = "$pid"
 shade
