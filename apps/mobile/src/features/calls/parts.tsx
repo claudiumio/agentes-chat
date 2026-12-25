@@ -3,6 +3,7 @@ import { CALL_AI_ICON, callAiSilent } from "@agenteschat/client/lib/call-ai";
 import { NAME_WAIT_MS } from "@agenteschat/client/lib/call-card";
 import { cameraSceneMeta } from "@agenteschat/ui/camera/catalog";
 import type { OfficeView } from "@agenteschat/ui/camera/office";
+import { Image } from "expo-image";
 import type { TFunction } from "i18next";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -217,7 +218,14 @@ export function CallVideo({
 }) {
   useEffect(() => watchVideo(identity, width, name), [identity, width, name]);
   const source = videoOf(identity, name);
-  if (!source) return null;
+  if (!source)
+    return name === "camera" && !identity.endsWith("walter") ? (
+      <Image
+        source={require("../../../assets/images/onboarding-teammate.jpg")}
+        style={StyleSheet.absoluteFill}
+        contentFit="cover"
+      />
+    ) : null;
   const { RTCView } = require("@livekit/react-native-webrtc") as typeof import("@livekit/react-native-webrtc");
   return (
     <RTCView

@@ -399,7 +399,11 @@ jobs:
             for look in light dark; do
               xcrun simctl ui "$udid" appearance "$look"
               for tour in $TOURS; do
-                label="$name-$look-$(echo "$tour" | tr -cd 'A-Za-z0-9')"
+                case "$tour" in
+                  *@big) tour="${tour%@big}"; big=big-; xcrun simctl ui "$udid" content_size accessibility-extra-extra-extra-large ;;
+                  *) big=; xcrun simctl ui "$udid" content_size large ;;
+                esac
+                label="$big$name-$look-$(echo "$tour" | tr -cd 'A-Za-z0-9')"
                 log="$out/$label.log"
                 xcrun simctl terminate "$udid" "$bundle" 2> /dev/null || true
                 xcrun simctl spawn "$udid" log stream --style compact --level debug \

@@ -24,6 +24,7 @@ adb shell settings put global animator_duration_scale 1
 adb shell wm size > "$out/display.txt"
 adb shell wm density >> "$out/display.txt"
 failed=0
+bash "$(dirname "$0")/trial-ear.sh" "$out" || true
 for look in light dark; do
   if [ "$look" = dark ]; then adb shell cmd uimode night yes; else adb shell cmd uimode night no; fi
   sleep 2
@@ -36,7 +37,14 @@ for look in light dark; do
       [ "$look" = light ] && { bash "$(dirname "$0")/android-calls.sh" "$out" "$pkg" || failed=1; }
       continue
     fi
-    label="$look-$(echo "$tour" | tr -cd 'A-Za-z0-9')"
+    adb shell settings put system font_scale 1.0
+    adb shell wm size reset
+    adb shell wm density reset
+    case "$tour" in
+      *@big) tour="${tour%@big}"; adb shell settings put system font_scale 2.0; adb shell wm size 720x1280; adb shell wm density 320; big=big- ;;
+      *) big= ;;
+    esac
+    label="$big$look-$(echo "$tour" | tr -cd 'A-Za-z0-9')"
     adb shell am force-stop "$pkg"
     adb logcat -c
     adb shell "am start -W -a android.intent.action.VIEW -d 'agenteschat://$tour' $pkg" > /dev/null
