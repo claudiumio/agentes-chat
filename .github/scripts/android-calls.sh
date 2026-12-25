@@ -155,8 +155,16 @@ for _ in 1 2 3; do
   [ -z "$(task)" ] && break
 done
 if [ -n "$(task)" ]; then
-  echo "the swipe didn't take: removed as a swipe does" >> "$said"
-  adb shell am stack remove "$(task)" > /dev/null 2>&1
+  echo "the swipe didn't take: Clear all, past the last app, does the same" >> "$said"
+  key 3
+  sleep 1
+  key 187
+  sleep 2
+  for _ in 1 2 3; do adb shell input swipe 200 1200 900 1200 200; sleep 1; done
+  shot swiped-all
+  adb shell input tap 213 1193
+  sleep 2
+  [ -z "$(task)" ] || adb shell am stack remove "$(task)" > /dev/null 2>&1
   sleep 2
 fi
 shot swiped
