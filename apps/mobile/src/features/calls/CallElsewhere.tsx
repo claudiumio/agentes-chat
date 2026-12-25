@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { signedInServers, usePlace } from "@/lib/server";
 import { useOrg } from "@/providers/org";
-import { SheetSurface, Text } from "@/ui";
+import { Button, SheetSurface, Text } from "@/ui";
 import { closeToHome, router } from "@/ui/navigation";
 import { SPACE } from "@/ui/rhythm";
 import { openWorkspace } from "../server";
@@ -11,7 +11,7 @@ import { leaveHeldScreens } from "../shared/hold-screen";
 import { openCallNext } from "./entry";
 import { callClock, callDropWords } from "./logic";
 import { RoundControl } from "./parts";
-import { type CallSession, callNow, leaveCall, setMic, setSpeaker } from "./session";
+import { type CallSession, callNow, leaveCall, reconnectCall, setMic, setSpeaker } from "./session";
 
 /**
  * The call this phone is in, opened with another workspace, account or server on screen: the app goes to the call's
@@ -57,6 +57,9 @@ export function CallElsewhere({ session, goes }: { session: CallSession; goes: b
         <Text variant="callout" tone="muted" style={styles.centred}>
           {drop ? t(drop) : callClock(Math.max(0, now - session.startedAt))}
         </Text>
+        {session.status === "lost" ? (
+          <Button variant="primary" wide label={t("call.problem.tryAgain")} onPress={reconnectCall} />
+        ) : null}
       </View>
       <View style={styles.controls}>
         <RoundControl

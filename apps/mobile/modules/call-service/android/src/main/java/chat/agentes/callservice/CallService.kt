@@ -16,6 +16,7 @@ import android.graphics.Shader
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
 import androidx.core.app.ServiceCompat
@@ -40,6 +41,7 @@ import com.facebook.react.jstasks.HeadlessJsTaskContext
 class CallService : Service() {
   private var onCall = false
   private var letTimersStop: (() -> Unit)? = null
+  private var awake: PowerManager.WakeLock? = null
 
   override fun onBind(intent: Intent?): IBinder? = null
 
@@ -53,6 +55,7 @@ class CallService : Service() {
     }
     val first = !onCall
     onCall = true
+    stayAwake()
     keepTimers()
     val text = intent?.getStringExtra(EXTRA_TEXT) ?: ""
     val mic = intent?.getStringExtra(EXTRA_MIC) ?: MIC_BLOCKED
@@ -116,7 +119,16 @@ class CallService : Service() {
 
   override fun onDestroy() {
     letTimersStop?.invoke()
+    awake?.release()
     super.onDestroy()
+  }
+
+  /** Muted, with nobody speaking, nothing else keeps a phone with its screen off from sleeping, and the timers with it. */
+  private fun stayAwake() {
+    if (awake != null) return
+    awake = getSystemService(PowerManager::class.java)
+      .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:call")
+      .apply { acquire() }
   }
 
   /** `OngoingCall` in lock-screen.ts, ended as this goes. */

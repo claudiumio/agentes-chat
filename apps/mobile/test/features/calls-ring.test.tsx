@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, mock, test } from "bun:test";
+import { afterEach, beforeEach, expect, mock, setSystemTime, test } from "bun:test";
 import {
   type ApiClient,
   ApiError,
@@ -9,6 +9,7 @@ import {
 import { forgetCallSeats } from "@agenteschat/client/lib/call-seat";
 import { type SoundName, setSoundPlayer } from "@agenteschat/client/lib/sounds";
 import { act } from "react";
+import type { RoomHandlers } from "../../src/features/calls/room-sfu";
 import type { CallsApi } from "../../src/features/calls/routes";
 import type { CallView } from "../../src/features/calls/types";
 import { moveTo, pass, push, sockets } from "../chat";
@@ -22,8 +23,13 @@ import { ADA_ID, controls, ORG_ID, phone, press, pressable, Stacked, seedState, 
 
 let api: Partial<CallsApi> = {};
 mock.module("../../src/features/calls/api", () => ({ callsApiOf: () => api }));
+/** What the call's media last says of itself. */
+let media: RoomHandlers | undefined;
 mock.module("../../src/features/calls/room-sfu", () => ({
-  connectSfuRoom: async () => ({ disconnect: async () => undefined }),
+  connectSfuRoom: async (_: unknown, h: RoomHandlers) => {
+    media = h;
+    return { disconnect: async () => undefined };
+  },
 }));
 mock.module("../../src/features/calls/call-service", () => ({
   startCallService: () => undefined,
@@ -56,9 +62,10 @@ mock.module("../../src/agent/AgentAvatar", () => ({
   AgentAvatar: ({ agent }: { agent: unknown }) => void faces.push(agent),
 }));
 const { CallScreen } = await import("../../src/features/calls/CallScreen");
+const { CallLineOutside } = await import("../../src/features/calls/CallLine");
 const { useCallRings } = await import("../../src/features/calls/entry");
 const { forgetRings, isRinging, pushRings } = await import("../../src/features/calls/rings");
-const { callNow, forgetCall, leaveCall, noteOngoing } = await import("../../src/features/calls/session");
+const { callNow, forgetCall, isCallInFront, leaveCall, noteOngoing } = await import("../../src/features/calls/session");
 const { markShown } = await import("../../src/features/launch/launched");
 const { useHoldScreen } = await import("../../src/features/shared/hold-screen");
 const { PushProvider } = await import("../../src/providers/push");
@@ -753,4 +760,90 @@ test("the call opened as another account goes to its own first, and opens there 
   );
   await pass();
   expect(opened()).toEqual([`/call/${CALL}`]);
+});
+
+let asks = 0;
+/** "Still here?", as the call asked it, pressed. Whether that counted as being here. */
+async function pressStillHere() {
+  const before = callNow()?.lastActiveAt ?? 0;
+  const data = { kind: "call_still_here", orgId: NORTH, callId: CALL };
+  const request = { identifier: `still-${asks++}`, content: { data } };
+  await Bun.sleep(2);
+  await act(async () => tell("notification tapped", { actionIdentifier: "open", notification: { request } }));
+  const here = (callNow()?.lastActiveAt ?? 0) > before;
+  await pass();
+  return here;
+}
+
+test('"Still here?" pressed is being here, each time it asks; with the call\'s page up, no second one comes over it', async () => {
+  await awayFromCall();
+  expect(await pressStillHere()).toBe(true);
+  expect(opened()).toEqual([`/call/${CALL}?still=1`]);
+  expect(isCallInFront(CALL)).toBe(true);
+  expect(await pressStillHere()).toBe(true);
+  expect(opened()).toHaveLength(1);
+  await act(async () => router.dismissTo("/"));
+  await pass(620);
+  expect(isCallInFront(CALL)).toBe(false);
+  expect(await pressStillHere()).toBe(true);
+  expect(opened()).toHaveLength(2);
+});
+
+test('"Still here?" pressed over something not saved in another workspace counts, whatever is done with that', async () => {
+  await awayFromCall();
+  await act(async () => router.push("/form" as never));
+  expect(await pressStillHere()).toBe(true);
+  expect(readValueSync(orgValueName(placeKey()))).toBe(ORG_ID);
+});
+
+/** The call opened over a form not saved in another workspace: its small page. */
+async function heldElsewhere() {
+  await awayFromCall();
+  await act(async () => router.push("/form" as never));
+  await openCall();
+  expect(controls()).toEqual(expect.arrayContaining(["Mute", "Leave"]));
+  asked = [];
+}
+
+test("the small page of a call elsewhere doesn't ask \"Still here?\" itself, and has Try again once it couldn't reconnect", async () => {
+  await heldElsewhere();
+  expect(isCallInFront(CALL)).toBe(false);
+  expect(pressable("Try again")).toBeNull();
+  api.token = async () => {
+    throw new Error("offline");
+  };
+  await act(async () => media?.onStatus("lost"));
+  const usual = Date.now();
+  setSystemTime(usual + 130_000);
+  await pass(1_600);
+  setSystemTime();
+  expect(callNow()?.status).toBe("lost");
+  await press("Try again");
+  expect(callNow()?.status).toBe("reconnecting");
+});
+
+test("a call that ends on its small page offers nothing the workspace on screen would have to do", async () => {
+  await heldElsewhere();
+  await act(async () => leaveCall("moved"));
+  await pass();
+  expect(words()).toContain("Close");
+  expect(controls()).toEqual(["Close"]);
+});
+
+test("with nobody signed in on screen the call has its line, with Leave and the way back to its account", async () => {
+  await awayFromCall();
+  await act(async () => noteOngoing("Rita Alves", 0));
+  const mine = placeKey();
+  markSignedIn(mine);
+  await act(async () => setServer(`${mine}#new`));
+  await show(<CallLineOutside />);
+  expect(words()).toMatch(/^Rita Alves · Connecting/);
+  await press("Back to the call in Rita Alves");
+  await pass();
+  expect([placeKey(), readValueSync(orgValueName(mine))]).toEqual([mine, NORTH]);
+  // On its own account's sign-in, as when the server ended that session: nowhere to go, and still a way to leave.
+  expect(pressable("Back to the call in Rita Alves")).toBeNull();
+  await press("Leave");
+  expect(callNow()?.status).toBe("ended");
+  expect(words()).toBe("");
 });

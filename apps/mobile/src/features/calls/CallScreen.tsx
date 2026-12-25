@@ -80,9 +80,10 @@ import { endRing, holdCallScreen, holdRing, isRinging, type RingHeard, takeRingA
 import { ScreenAgain, SharedScreen } from "./SharedScreen";
 import {
   type CallSession,
-  callNow,
   flipCamera,
   forgetCall,
+  hereInCall,
+  holdCallInFront,
   leaveCall,
   markActive,
   myHand,
@@ -137,11 +138,7 @@ export function CallScreen({ callId, answer = false }: { callId: string; answer?
   // A menu or a list over the call: the stage's faces and skies hold still under it, so the sheet slides in smoothly.
   const sheetUp = usePickerShown();
   useEffect(() => () => forgetCall(), []);
-  // Opened: they are here ("Still here?" may have been what they tapped).
-  useEffect(() => {
-    const now = callNow();
-    if (now?.callId === callId && now.status !== "ended") markActive();
-  }, [callId]);
+  useEffect(() => hereInCall(callId), [callId]);
   if (mine && mine.status !== "ended") {
     rang.current = false;
     answers.current = false;
@@ -169,7 +166,7 @@ export function CallScreen({ callId, answer = false }: { callId: string; answer?
     };
     return <Ring ring={ring} over={!rings} there={there} answer={answers.current} onOver={close} />;
   }
-  if (mine) return <Ended session={mine} call={call.data} />;
+  if (mine) return <Ended session={mine} call={call.data} elsewhere={elsewhere} />;
   if (call.isPending) return <SheetSurface>{null}</SheetSurface>;
   // Not mine to see (any more): a guest taken out while it rang, or whose call ended. The last answer stays in the cache.
   if (call.isError && rejoinIsOver(call.error)) return <Ended session={null} call={undefined} />;
@@ -406,7 +403,16 @@ function Join({ call }: { call: CallView }) {
   );
 }
 
-function Ended({ session, call }: { session: CallSession | null; call: CallView | undefined }) {
+/** `elsewhere`: the call was of another workspace or account than the one on screen, which can't join or start it. */
+function Ended({
+  session,
+  call,
+  elsewhere = false,
+}: {
+  session: CallSession | null;
+  call: CallView | undefined;
+  elsewhere?: boolean;
+}) {
   const { t } = useTranslation();
   const { join, pending: joining } = useJoinCall();
   const { start, pending: starting } = useStartCall();
@@ -453,7 +459,7 @@ function Ended({ session, call }: { session: CallSession | null; call: CallView 
                     : t("mobile.phoneCall.endedOther")}
           </Text>
         )}
-        {(moved || failed || noAnswer) && session && (
+        {(moved || failed || noAnswer) && session && !elsewhere && (
           <Button
             variant="primary"
             wide
@@ -492,6 +498,8 @@ function Stage({ session, call }: { session: CallSession; call: CallView | undef
   useRecordingJoinNotice(session, call);
   const recording = liveRecordingOf(call);
   const [box, setBox] = useState({ width: 0, height: 0 });
+  const focused = useIsFocused();
+  useEffect(() => (focused ? holdCallInFront(session.callId) : undefined), [focused, session.callId]);
   const cantAnswer = useCallAiBefore();
   const [tipFor, setTipFor] = useState<string | null>(null);
   /** The open explanation is of its voice time, on a tile whose AI can't answer either. */

@@ -38,6 +38,7 @@ import { AppState } from "react-native";
 import { callAudio, endCallAudio } from "@/lib/audio-mode";
 import { lastCookie, readCookie } from "@/lib/auth";
 import { reportError } from "@/lib/error-reports";
+import { createHolder } from "@/lib/push-payload";
 import { placeAccounts } from "@/lib/server";
 import { serverOf } from "@/lib/server-choice";
 import { createSocketFactory } from "@/lib/socket";
@@ -59,7 +60,6 @@ import {
   type RoomMember,
   STILL_HERE_KIND,
 } from "./logic";
-import { isCallOnScreen } from "./rings";
 import type { CameraFacing, RoomControl, RoomHandlers, VideoName } from "./room-sfu";
 import type { CallJoin } from "./types";
 
@@ -207,7 +207,7 @@ const set = (patch: Partial<CallSession>) => {
   }
   if (current.status === "ended") ringBackWhile(false);
   if (prev.idle === "prompt" && current.idle !== "prompt")
-    void Notifications.dismissNotificationAsync(STILL_HERE).catch(() => undefined);
+    void Notifications.dismissNotificationAsync(asking).catch(() => undefined);
   showOngoing();
   for (const l of listeners) l();
 };
@@ -243,6 +243,11 @@ export function markActive() {
     lastPosted = now;
     void api.activity(current.orgId, current.callId).catch(() => undefined);
   }
+}
+
+/** They opened this call, or pressed its "Still here?". */
+export function hereInCall(callId: string) {
+  if (current?.callId === callId && current.status !== "ended") markActive();
 }
 
 function onData(topic: string, from: string, text: string) {
@@ -324,17 +329,20 @@ async function endNotice(reason: CallEnd) {
   }).catch(() => undefined);
 }
 
-/** "Still here?" as a notification, under a name of its own: one at a time, gone once they are. */
-const STILL_HERE = "call-still-here";
+/** The call's own page, in front in the app: "Still here?" and Stay are on it. */
+const inFront = createHolder<{ callId: string }>();
+export const holdCallInFront = (callId: string) => inFront.hold({ callId });
+export const isCallInFront = (callId: string) => inFront.get()?.callId === callId;
 
-/**
- * Asks with a sound where the call's own page, which asks by itself, isn't in front. A tap opens the call, and opening it
- * is being here.
- */
+/** "Still here?" as a notification, named anew each time: a tap on one is taken once, and the next is another. */
+let asking = "";
+
+/** Asks with a sound where the call's own page isn't in front of anyone. A tap is being here, and opens the call. */
 async function askStillHere(call: CallSession) {
-  if (!away() && isCallOnScreen(call.callId)) return;
+  if (!away() && isCallInFront(call.callId)) return;
+  asking = `call-still-here-${Date.now()}`;
   await Notifications.scheduleNotificationAsync({
-    identifier: STILL_HERE,
+    identifier: asking,
     content: {
       title: i18n.t("mobile.phoneCall.stillHereTitle"),
       body: i18n.t("mobile.phoneCall.stillHereText"),
@@ -351,7 +359,7 @@ async function askStillHere(call: CallSession) {
   }).catch(() => undefined);
 }
 
-/** A call that couldn't reconnect waits this long for Try again, with the app away. */
+/** A call that couldn't reconnect waits this long for Try again before it ends by itself, if the app is behind then. */
 const LOST_LEAVE_MS = 60_000;
 
 function tick() {
@@ -360,7 +368,8 @@ function tick() {
   const down = droppedAt === null ? 0 : Date.now() - droppedAt;
   // The media tries for ever, its microphone open: past the limit it lets go, and the person is asked.
   if (status === "reconnecting" && !rejoiner && down >= RECONNECT_LIMIT_MS) return rejoin(droppedAt ?? Date.now());
-  if (status === "lost" && down >= RECONNECT_LIMIT_MS + LOST_LEAVE_MS && away()) return void leaveCall("lost");
+  const behind = AppState.currentState === "background";
+  if (status === "lost" && down >= RECONNECT_LIMIT_MS + LOST_LEAVE_MS && behind) return void leaveCall("lost");
   if (peopleIn(current.members) === 1 && agentsBusy(current.members)) markActive();
   const phase = idlePhase(peopleIn(current.members), current.lastActiveAt, Date.now());
   if (phase === "leave") void leaveCall("idle");

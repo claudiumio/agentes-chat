@@ -111,8 +111,11 @@ server; until it is there, and where something not saved keeps the person, a sma
 Signing out of its account leaves it first. On Android a foreground service (`modules/call-service`) keeps the
 microphone, and a task of the app's code beside it keeps the timers: React Native stops them as the app's screen goes,
 and the heartbeat with them. Its notification has Mute and Hang up on the locked phone too, unless the person hid calls
-there. "Still here?" is a notification with a sound where the call's page isn't in front, and a call that couldn't
-reconnect ends by itself a minute later with the app away. Its clock counts from this phone's connection, or from the
+there. The service also keeps the processor awake, which a muted call would not. "Still here?" is a notification with a
+sound where the call's page isn't in front, and pressing it is the answer. A call that couldn't reconnect ends by itself
+a minute later, or then as the app goes behind, and says so: on Android alone, as an iPhone stops the app once the call's
+sound is closed. With nobody signed in on screen (adding an account), a line at the foot shows the call, with the way
+back to it and Leave. Its clock counts from this phone's connection, or from the
 pick-up of a call it placed.
 
 **On the web and in the desktop app** a browser is one device: a ring answered, declined or silenced in one tab ends in
@@ -672,6 +675,12 @@ their reach. Work asked before they came answers in the conversation, and the ca
 
 **Pace.** `agents.call_pace` (slower, normal, faster) is how fast an agent speaks, changed by whoever edits it, on its page or
 by asking it. Asked by someone who may not, it holds for that call alone.
+
+**Where a call sounds on a phone** (`apps/mobile/src/features/calls/audio-route.ts`, its rules in `sound-rules.ts`).
+What is connected comes first, and the sound follows what is connected or taken away during the call. The call library
+alone chooses the output (its audio session owns the phone's audio mode), and `modules/call-audio` reads back where the
+sound really is: a button shows that, never what was pressed. The app's own short sounds play as part of the call on
+Android, so at the ear they stay there.
 
 **Realtime.** A call's roster goes only on its conversation's topic (`call.started`, `call.updated`, `call.ended`),
 where every subscriber passed the access check; rings on the callee's own topics; and the sidebar's lists hear an

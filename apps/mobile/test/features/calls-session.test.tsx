@@ -1219,6 +1219,7 @@ test("alone and quiet with the app away, a notification with a sound asks; its t
     act(() => markActive());
     act(() => goTo({ app: "background" }));
     await later(4 * 60_000);
+    const [first] = notices.keys();
     const [asked] = notices.values();
     expect(asked).toMatchObject({ title: "Still here?", sound: true });
     expect(hrefForPush(readPushData(asked?.data))).toBe("/call/call");
@@ -1227,7 +1228,13 @@ test("alone and quiet with the app away, a notification with a sound asks; its t
     await show(<CallScreen callId="call" />);
     expect(callNow()?.idle).toBe("awake");
     expect(notices.size).toBe(0);
+    // The next one is another to the system, and to what tells a tap taken already.
+    act(() => goTo({ app: "background" }));
+    await later(4 * 60_000);
+    expect(notices.size).toBe(1);
+    expect([...notices.keys()]).not.toContain(first);
   } finally {
+    act(() => goTo({ app: "active" }));
     usual();
   }
 });
